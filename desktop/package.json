@@ -32,7 +32,9 @@
     },
     "files": [
       "main.js",
+      "ai-engine.js",
       "preload.js",
+      "ai-preload.js",
       "tab-preload.js",
       "ui/**/*",
       "package.json"
