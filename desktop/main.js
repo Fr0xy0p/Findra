@@ -273,6 +273,11 @@ function updateLayout() {
       }
     } catch (e) {}
   }
+
+  // Keep renderer in sync with window fullscreen state
+  try {
+    mainWindow.webContents.send('window:fullscreen-changed', mainWindow.isFullScreen());
+  } catch (e) {}
 }
 
 function broadcastTabState() {
@@ -869,6 +874,20 @@ function setupIpcHandlers() {
   ipcMain.on('browser:goHome', () => navigateActiveTab(getNewTabUrl()));
   ipcMain.on('browser:toggleSidePanel', toggleSidePanel);
 
+  // Window controls (close/cut, minimize, toggle fullscreen for macOS fullscreen mode)
+  ipcMain.on('window:close', () => {
+    if (isWindowAlive(mainWindow)) mainWindow.close();
+  });
+  ipcMain.on('window:minimize', () => {
+    if (isWindowAlive(mainWindow)) mainWindow.minimize();
+  });
+  ipcMain.on('window:toggleFullScreen', () => {
+    if (isWindowAlive(mainWindow)) mainWindow.setFullScreen(!mainWindow.isFullScreen());
+  });
+  ipcMain.handle('window:isFullScreen', () => {
+    return isWindowAlive(mainWindow) ? mainWindow.isFullScreen() : false;
+  });
+
   // Real-time suggestions from Findra API
   ipcMain.handle('browser:fetchSuggestions', async (_e, query) => {
     if (!query || query.length < 2) return [];
@@ -992,7 +1011,17 @@ function createWindow() {
     setHtmlFullScreen(false);
   });
 
+  // Synchronize window fullscreen state (for macOS fullscreen traffic lights)
+  mainWindow.on('enter-full-screen', () => {
+    if (isWindowAlive(mainWindow)) {
+      mainWindow.webContents.send('window:fullscreen-changed', true);
+    }
+  });
+
   mainWindow.on('leave-full-screen', () => {
+    if (isWindowAlive(mainWindow)) {
+      mainWindow.webContents.send('window:fullscreen-changed', false);
+    }
     if (isHtmlFullScreen) {
       setHtmlFullScreen(false);
       const activeTab = tabs.get(activeTabId);
@@ -1056,6 +1085,9 @@ function createWindow() {
   // Create initial tab once UI finishes loading
   mainWindow.webContents.once('did-finish-load', () => {
     createTab(getNewTabUrl());
+    if (isWindowAlive(mainWindow)) {
+      mainWindow.webContents.send('window:fullscreen-changed', mainWindow.isFullScreen());
+    }
   });
 
   setupApplicationMenu();

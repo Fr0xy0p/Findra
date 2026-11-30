@@ -460,4 +460,70 @@ if (btnShield && shieldPopover) {
   });
 }
 
+// ---------------- FULLSCREEN MACOS WINDOW CONTROLS (TRAFFIC LIGHTS) ----------------
+const tlClose = document.getElementById('tl-close');
+const tlMinimize = document.getElementById('tl-minimize');
+const tlFullscreen = document.getElementById('tl-fullscreen');
+
+if (tlClose) {
+  tlClose.onclick = (e) => {
+    e.stopPropagation();
+    if (window.findraBrowser && window.findraBrowser.closeWindow) {
+      window.findraBrowser.closeWindow();
+    }
+  };
+}
+
+if (tlMinimize) {
+  tlMinimize.onclick = (e) => {
+    e.stopPropagation();
+    if (window.findraBrowser && window.findraBrowser.minimizeWindow) {
+      window.findraBrowser.minimizeWindow();
+    }
+  };
+}
+
+if (tlFullscreen) {
+  tlFullscreen.onclick = (e) => {
+    e.stopPropagation();
+    if (window.findraBrowser && window.findraBrowser.toggleFullScreen) {
+      window.findraBrowser.toggleFullScreen();
+    }
+  };
+}
+
+function updateFullscreenUI(isFS) {
+  if (isFS) {
+    document.body.classList.add('is-fullscreen');
+  } else {
+    document.body.classList.remove('is-fullscreen');
+  }
+}
+
+if (window.findraBrowser && window.findraBrowser.onWindowFullscreenChange) {
+  window.findraBrowser.onWindowFullscreenChange(updateFullscreenUI);
+}
+
+// Initial state check
+if (window.findraBrowser && window.findraBrowser.isFullScreen) {
+  window.findraBrowser.isFullScreen().then(updateFullscreenUI).catch(() => {});
+}
+
+// Chromium display-mode fullscreen listener
+try {
+  const mql = window.matchMedia('(display-mode: fullscreen)');
+  if (mql) {
+    if (mql.matches) updateFullscreenUI(true);
+    mql.addEventListener('change', (e) => updateFullscreenUI(e.matches));
+  }
+} catch (e) {}
+
+// Fallback resize check
+window.addEventListener('resize', () => {
+  if (window.findraBrowser && window.findraBrowser.isFullScreen) {
+    window.findraBrowser.isFullScreen().then(updateFullscreenUI).catch(() => {});
+  }
+});
+
+
 

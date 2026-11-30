@@ -45,6 +45,70 @@ body.html-fullscreen #browser-chrome {
   width: 78px;
   flex-shrink: 0;
   height: 100%;
+  display: flex;
+  align-items: center;
+  padding-left: 14px;
+  -webkit-app-region: no-drag;
+}
+
+#custom-traffic-lights {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  -webkit-app-region: no-drag;
+}
+
+body.is-fullscreen #custom-traffic-lights {
+  display: flex;
+}
+
+.tl-btn {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  -webkit-app-region: no-drag;
+  transition: transform 0.1s ease, filter 0.1s ease;
+}
+
+.tl-btn svg {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  pointer-events: none;
+}
+
+#custom-traffic-lights:hover .tl-btn svg {
+  opacity: 1;
+}
+
+.tl-btn:active {
+  filter: brightness(0.85);
+  transform: scale(0.92);
+}
+
+.tl-close {
+  background: #ff5f56;
+  border: 1px solid #e0443e;
+  color: #4c0000;
+}
+
+.tl-minimize {
+  background: #ffbd2e;
+  border: 1px solid #dea123;
+  color: #5c3b00;
+}
+
+.tl-fullscreen {
+  background: #27c93f;
+  border: 1px solid #1aab29;
+  color: #004d11;
 }
 
 #tab-strip {

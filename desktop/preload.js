@@ -50,6 +50,15 @@ contextBridge.exposeInMainWorld('findraBrowser', {
   // HTML5 Fullscreen state notification
   onFullscreenChange: (callback) => {
     ipcRenderer.on('fullscreen:changed', (_event, isFullScreen) => callback(isFullScreen));
+  },
+
+  // Window management & controls (macOS fullscreen traffic lights / cut / close)
+  closeWindow: () => ipcRenderer.send('window:close'),
+  minimizeWindow: () => ipcRenderer.send('window:minimize'),
+  toggleFullScreen: () => ipcRenderer.send('window:toggleFullScreen'),
+  isFullScreen: () => ipcRenderer.invoke('window:isFullScreen'),
+  onWindowFullscreenChange: (callback) => {
+    ipcRenderer.on('window:fullscreen-changed', (_event, isFullScreen) => callback(isFullScreen));
   }
 });
 
