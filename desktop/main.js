@@ -4,6 +4,15 @@ const http = require('http');
 const fs = require('fs');
 const { spawn } = require('child_process');
 const { FilterSet, Engine } = require('adblock-rs');
+const { FindraAIEngine } = require('./ai-engine');
+
+let aiEngine = null;
+function getAIEngine() {
+  if (!aiEngine) {
+    aiEngine = new FindraAIEngine({ findraBaseUrl });
+  }
+  return aiEngine;
+}
 
 // ---------------- GLOBAL ERROR SHIELD ----------------
 // Prevent uncaught exceptions (such as "Object has been destroyed" during window/tab close or async teardown)
@@ -531,6 +540,7 @@ function switchTab(id) {
 
   updateLayout();
   broadcastTabState();
+  notifySidePanelTabUpdated();
 }
 
 function closeTab(id) {
@@ -604,11 +614,12 @@ function toggleSidePanel() {
         sidePanelView = new WebContentsView({
           webPreferences: {
             partition: 'persist:findra-sidepanel',
-            contextIsolation: true
+            contextIsolation: true,
+            preload: path.join(__dirname, 'ai-preload.js')
           }
         });
         mainWindow.contentView.addChildView(sidePanelView);
-        sidePanelView.webContents.loadURL(findraBaseUrl);
+        sidePanelView.webContents.loadFile(path.join(__dirname, 'ui', 'findra-ai.html'));
       } else {
         mainWindow.contentView.addChildView(sidePanelView);
       }
@@ -617,6 +628,72 @@ function toggleSidePanel() {
 
   updateLayout();
   broadcastTabState();
+  notifySidePanelTabUpdated();
+}
+
+function notifySidePanelTabUpdated() {
+  if (isSidePanelOpen && sidePanelView && !sidePanelView.isDestroyed?.() && sidePanelView.webContents && !sidePanelView.webContents.isDestroyed()) {
+    try {
+      sidePanelView.webContents.send('ai:active-tab-updated');
+    } catch (e) {}
+  }
+}
+
+async function getActiveTabContext() {
+  const activeTab = tabs.get(activeTabId);
+  if (!isTabAlive(activeTab)) {
+    return { title: 'New Tab', url: '', domain: '', content: '', isYouTube: false };
+  }
+
+  const tabUrl = activeTab.url || '';
+  const tabTitle = activeTab.title || 'Untitled';
+  let domain = '';
+  try {
+    domain = new URL(tabUrl).hostname;
+  } catch (e) {}
+
+  const isYouTube = domain.includes('youtube.com');
+
+  let content = '';
+  try {
+    content = await activeTab.view.webContents.executeJavaScript(`
+      (() => {
+        try {
+          if (location.hostname.includes('youtube.com') && location.pathname.includes('/watch')) {
+            const vTitle = document.querySelector('h1.ytd-watch-metadata, #title h1')?.innerText || document.title;
+            const channel = document.querySelector('#channel-name, ytd-channel-name')?.innerText || '';
+            const desc = document.querySelector('#description-inline-expander, #description')?.innerText || '';
+            return "YouTube Video: " + vTitle + "\\nChannel: " + channel + "\\nDescription: " + desc.slice(0, 3000);
+          }
+
+          const article = document.querySelector('article') || document.querySelector('main') || document.querySelector('#content');
+          const root = article || document.body;
+          if (!root) return document.title || '';
+
+          const clone = root.cloneNode(true);
+          const removeSelectors = ['script', 'style', 'nav', 'footer', 'header', 'noscript', 'iframe', 'svg', '.advertisement', '.ad-container'];
+          removeSelectors.forEach(sel => {
+            clone.querySelectorAll(sel).forEach(el => el.remove());
+          });
+
+          const text = clone.innerText || clone.textContent || '';
+          return text.replace(/\\s+/g, ' ').trim().slice(0, 10000);
+        } catch (err) {
+          return document.title || '';
+        }
+      })()
+    `, true);
+  } catch (e) {
+    content = tabTitle;
+  }
+
+  return {
+    title: tabTitle,
+    url: tabUrl,
+    domain: domain.replace(/^www\\./, ''),
+    content: content || tabTitle,
+    isYouTube
+  };
 }
 
 function setupApplicationMenu() {
@@ -873,6 +950,104 @@ function setupIpcHandlers() {
   });
   ipcMain.on('browser:goHome', () => navigateActiveTab(getNewTabUrl()));
   ipcMain.on('browser:toggleSidePanel', toggleSidePanel);
+  ipcMain.on('browser:openSidePanelWithPrompt', (_e, prompt) => {
+    if (!isSidePanelOpen) toggleSidePanel();
+    if (sidePanelView && !sidePanelView.isDestroyed?.() && sidePanelView.webContents && !sidePanelView.webContents.isDestroyed()) {
+      sidePanelView.webContents.send('ai:set-prompt', prompt);
+    }
+  });
+
+  // ---------------- FINDRA AI IPC HANDLERS ----------------
+  ipcMain.handle('ai:getPageContext', async () => {
+    const activeTab = tabs.get(activeTabId);
+    if (!isTabAlive(activeTab)) {
+      return { title: 'New Tab', url: '', domain: '', content: '', isYouTube: false };
+    }
+    const tabUrl = activeTab.url || '';
+    const tabTitle = activeTab.title || 'Untitled';
+    let domain = '';
+    try { domain = new URL(tabUrl).hostname; } catch (e) {}
+
+    const isYouTube = domain.includes('youtube.com');
+    let content = '';
+
+    try {
+      content = await activeTab.view.webContents.executeJavaScript(`
+        (() => {
+          try {
+            if (location.hostname.includes('youtube.com') && location.pathname.includes('/watch')) {
+              const videoTitle = document.querySelector('h1.ytd-watch-metadata, #title h1')?.innerText || document.title;
+              const channel = document.querySelector('#channel-name, ytd-channel-name')?.innerText || '';
+              const description = document.querySelector('#description-inline-expander, #description')?.innerText || '';
+              return "YouTube Video: " + videoTitle + "\\nChannel: " + channel + "\\nDescription: " + description.slice(0, 4000);
+            }
+            const article = document.querySelector('article') || document.querySelector('main') || document.querySelector('#content') || document.body;
+            if (!article) return document.title || '';
+            const clone = article.cloneNode(true);
+            const removeSelectors = ['script', 'style', 'nav', 'footer', 'header', 'noscript', 'iframe', 'svg', '.advertisement', '.ad-container'];
+            removeSelectors.forEach(sel => {
+              clone.querySelectorAll(sel).forEach(el => el.remove());
+            });
+            const text = clone.innerText || clone.textContent || '';
+            return text.replace(/\\s+/g, ' ').trim().slice(0, 10000);
+          } catch(err) {
+            return document.title || '';
+          }
+        })()
+      `, true);
+    } catch (e) {
+      content = tabTitle;
+    }
+
+    return {
+      title: tabTitle,
+      url: tabUrl,
+      domain: domain.replace(/^www\./, ''),
+      content: content || tabTitle,
+      isYouTube
+    };
+  });
+
+  ipcMain.handle('ai:searchInternet', async (_e, query) => {
+    return await getAIEngine().searchInternet(query);
+  });
+
+  ipcMain.on('ai:chat-start', (event, params) => {
+    const engine = getAIEngine();
+    engine.streamChat({
+      ...params,
+      onSources: (sources) => {
+        try { event.sender.send('ai:stream-sources', sources); } catch (e) {}
+      },
+      onChunk: (chunk) => {
+        try { event.sender.send('ai:stream-chunk', chunk); } catch (e) {}
+      },
+      onDone: (fullText, sources) => {
+        try { event.sender.send('ai:stream-done', fullText, sources); } catch (e) {}
+      },
+      onError: (err) => {
+        try { event.sender.send('ai:stream-error', err); } catch (e) {}
+      }
+    });
+  });
+
+  ipcMain.on('ai:chat-cancel', (_e, chatId) => {
+    getAIEngine().cancelStream(chatId);
+  });
+
+  ipcMain.on('ai:openTab', (_e, url) => {
+    if (url) createTab(url);
+  });
+
+  ipcMain.handle('ai:getSettings', () => {
+    return userConfig.aiSettings || null;
+  });
+
+  ipcMain.handle('ai:saveSettings', (_e, settings) => {
+    userConfig.aiSettings = settings;
+    saveConfig(userConfig);
+    return true;
+  });
 
   // Window controls (close/cut, minimize, toggle fullscreen for macOS fullscreen mode)
   ipcMain.on('window:close', () => {

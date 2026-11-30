@@ -999,13 +999,13 @@
       performSearch(searchInput.value);
     });
 
-    // AI Sparkle button
+    // AI Sparkle button (Opens integrated Findra AI Assistant)
     document.getElementById('btn-ai-sparkle').addEventListener('click', () => {
       const q = searchInput.value.trim();
-      if (q) {
-        performSearch(q, true);
+      if (window.findraBrowser && window.findraBrowser.openSidePanelWithPrompt) {
+        window.findraBrowser.openSidePanelWithPrompt(q);
       } else {
-        searchInput.focus();
+        performSearch(q, true);
       }
     });
 

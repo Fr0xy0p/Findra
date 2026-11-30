@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Findra AI</title>
+  <link rel="stylesheet" href="findra-ai.css">
+</head>
+<body>
+  <div id="ai-sidebar">
+    <!-- HEADER -->
+    <header id="ai-header">
+      <div class="ai-brand">
+        <div class="ai-logo-sparkle">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+            <path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4L12 2z"/>
+          </svg>
+        </div>
+        <div class="ai-title-wrap">
+          <span class="ai-name">Findra AI</span>
+          <span class="ai-badge">LIVE WEB</span>
+        </div>
+      </div>
+
+      <div class="ai-header-actions">
+        <!-- Model Selector Dropdown -->
+        <div class="model-select-wrapper">
+          <select id="select-model" title="Switch AI Model">
+            <option value="findra-core">Findra Core (Free)</option>
+            <option value="groq">Groq (Llama 3.3 70B)</option>
+            <option value="gemini">Google Gemini 2.0</option>
+            <option value="openai">OpenAI (GPT-4o mini)</option>
+            <option value="ollama">Local Ollama</option>
+          </select>
+        </div>
+
+        <button id="btn-new-chat" class="icon-btn" title="New Chat">
+          <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2.2" fill="none"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+
+        <button id="btn-open-settings" class="icon-btn" title="Settings & Keys">
+          <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+        </button>
+
+        <button id="btn-close-sidebar" class="icon-btn" title="Close Sidebar (Cmd+B)">
+          <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2.2" fill="none"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- ACTIVE TAB PAGE CONTEXT BANNER (BRAVE LEO STYLE) -->
+    <div id="page-context-banner">
+      <div class="context-top-row">
+        <div class="page-meta">
+          <span class="page-icon" id="page-icon">📄</span>
+          <span class="page-title" id="page-title" title="Current tab title">New Tab</span>
+        </div>
+        <label class="toggle-pill" title="Toggle reading the active webpage">
+          <input type="checkbox" id="page-context-toggle" checked>
+          <span class="toggle-track"></span>
+          <span class="toggle-label">Page context</span>
+        </label>
+      </div>
+
+      <!-- Quick Action Pills -->
+      <div class="action-pills-row">
+        <button class="action-pill" id="btn-summarize">
+          <span class="pill-emoji">⚡</span>
+          <span>Summarize page</span>
+        </button>
+        <button class="action-pill" id="btn-key-points">
+          <span class="pill-emoji">💡</span>
+          <span>Key Takeaways</span>
+        </button>
+        <button class="action-pill" id="btn-explain">
+          <span class="pill-emoji">🔍</span>
+          <span>Explain</span>
+        </button>
+        <button class="action-pill hidden" id="btn-summarize-video">
+          <span class="pill-emoji">🎬</span>
+          <span>Summarize Video</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- CHAT MESSAGES SCROLL AREA -->
+    <div class="chat-messages-container" id="chat-messages">
+      <!-- Welcome Empty State -->
+      <div class="welcome-card" id="welcome-card">
+        <div class="welcome-icon-glow">
+          <svg viewBox="0 0 24 24" width="36" height="36" fill="currentColor">
+            <path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4L12 2z"/>
+          </svg>
+        </div>
+        <h2 class="welcome-title">Ask Findra AI</h2>
+        <p class="welcome-subtitle">
+          Your built-in browser copilot with real-time internet search and active page comprehension.
+        </p>
+
+        <div class="features-grid">
+          <div class="feature-box">
+            <span class="feature-icon">🌐</span>
+            <div class="feature-text">
+              <strong>Real-Time Web Access</strong>
+              <span>Finds latest news, facts, and live web sources with citations.</span>
+            </div>
+          </div>
+          <div class="feature-box">
+            <span class="feature-icon">📄</span>
+            <div class="feature-text">
+              <strong>Page Intelligence</strong>
+              <span>Summarizes long articles, YouTube videos, documents, or code.</span>
+            </div>
+          </div>
+        </div>
+
+        <span class="suggested-prompts-label">Try asking:</span>
+        <div class="suggested-prompts">
+          <button class="suggest-btn" data-prompt="Summarize the active webpage in 3 clear bullet points">
+            📄 Summarize this webpage in 3 key points
+          </button>
+          <button class="suggest-btn" data-prompt="What are the latest tech breakthroughs and news this week?">
+            🌐 What are the latest tech news highlights this week?
+          </button>
+          <button class="suggest-btn" data-prompt="Explain quantum computing like I am 12 years old">
+            💡 Explain quantum computing in simple terms
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- FOOTER INPUT AREA -->
+    <footer id="ai-footer">
+      <div class="input-toolbar">
+        <button class="toolbar-chip active" id="toggle-web-search" title="Toggle Real-Time Internet Search">
+          <svg viewBox="0 0 24 24" width="13" height="13" stroke="currentColor" stroke-width="2.2" fill="none"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg>
+          <span id="web-search-label">Web: ON</span>
+        </button>
+
+        <span class="status-indicator" id="status-indicator">Ready</span>
+      </div>
+
+      <div class="input-box-wrapper">
+        <textarea
+          id="ai-input"
+          placeholder="Ask anything, search the web, or ask about this page..."
+          rows="1"
+        ></textarea>
+
+        <div class="input-actions">
+          <button id="btn-send" class="action-btn send-btn" title="Send (Enter)">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor">
+              <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+            </svg>
+          </button>
+          <button id="btn-stop" class="action-btn stop-btn hidden" title="Stop generating">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
+              <rect x="6" y="6" width="12" height="12" rx="2"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </footer>
+
+    <!-- SETTINGS MODAL -->
+    <div id="settings-modal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div class="modal-title-wrap">
+            <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+            <h3>Findra AI Settings</h3>
+          </div>
+          <button id="btn-close-settings" class="icon-btn">&times;</button>
+        </div>
+
+        <div class="modal-body">
+          <div class="setting-group">
+            <label>Model Provider</label>
+            <select id="setting-provider">
+              <option value="findra-core">Findra Core (Free & Fast, Zero-Config)</option>
+              <option value="groq">Groq (Llama 3.3 70B - Lightning Fast)</option>
+              <option value="gemini">Google Gemini (Gemini 2.0 Flash)</option>
+              <option value="openai">OpenAI (GPT-4o mini)</option>
+              <option value="ollama">Local Ollama (Offline / Private)</option>
+            </select>
+          </div>
+
+          <div class="setting-group" id="group-api-key">
+            <label id="lbl-api-key">Provider API Key</label>
+            <input type="password" id="setting-api-key" placeholder="Enter API key...">
+            <span class="subtext">Saved locally on your machine. Findra never transmits your keys to third parties.</span>
+          </div>
+
+          <div class="setting-group hidden" id="group-ollama-url">
+            <label>Ollama Base URL</label>
+            <input type="text" id="setting-ollama-url" value="http://localhost:11434">
+          </div>
+
+          <div class="setting-group">
+            <label>Custom Model Identifier (Optional)</label>
+            <input type="text" id="setting-custom-model" placeholder="Leave empty for provider default">
+          </div>
+
+          <div class="setting-group">
+            <label class="toggle-pill">
+              <input type="checkbox" id="setting-web-search-default" checked>
+              <span class="toggle-track"></span>
+              <span class="toggle-label" style="color: #cbd5e1; font-weight: 500;">Enable Live Web Search Grounding by default</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button id="btn-save-settings" class="btn-primary">Save & Apply</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="findra-ai.js"></script>
+</body>
+</html>
