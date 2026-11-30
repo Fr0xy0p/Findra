@@ -1,8 +1,68 @@
 const { ipcRenderer, contextBridge, webFrame } = require('electron');
 
-// 1. Google / Chromium Browser Environment Emulation (Fixes "This browser or app may not be secure")
+// 1. Google / Chromium Browser Environment Emulation (Injected into Main World to fix "This browser or app may not be secure")
 try {
-  // Strip navigator.webdriver flag
+  webFrame.executeJavaScript(`
+    try {
+      if (Object.prototype.hasOwnProperty.call(navigator, 'webdriver') || 'webdriver' in navigator) {
+        try {
+          delete Object.getPrototypeOf(navigator).webdriver;
+        } catch (e) {
+          Object.defineProperty(navigator, 'webdriver', { get: () => undefined, configurable: true });
+        }
+      }
+
+      if (!window.chrome) {
+        window.chrome = {};
+      }
+      if (!window.chrome.runtime) {
+        window.chrome.runtime = {
+          id: undefined,
+          connect: function() {},
+          sendMessage: function() {},
+        };
+      }
+      if (!window.chrome.loadTimes) {
+        window.chrome.loadTimes = function() {
+          const now = Date.now() / 1000;
+          return {
+            requestTime: now,
+            startLoadTime: now,
+            commitLoadTime: now,
+            finishDocumentLoadTime: now,
+            finishLoadTime: now,
+            firstPaintTime: now,
+            firstPaintAfterLoadTime: 0,
+            navigationType: 'Other',
+            wasFetchedViaSpdy: false,
+            wasNpnNegotiated: false,
+            npnNegotiatedProtocol: '',
+            wasAlternateProtocolAvailable: false,
+            connectionInfo: 'http/1.1'
+          };
+        };
+      }
+      if (!window.chrome.csi) {
+        window.chrome.csi = function() {
+          return { startE: Date.now(), onloadT: Date.now(), pageT: 80, tran: 15 };
+        };
+      }
+      if (!window.chrome.app) {
+        window.chrome.app = {
+          isInstalled: false,
+          InstallState: { DISABLED: 'disabled', INSTALLED: 'installed', NOT_INSTALLED: 'not_installed' },
+          RunningState: { CANNOT_RUN: 'cannot_run', READY_TO_RUN: 'ready_to_run', RUNNING: 'running' },
+          getDetails: function() { return null; },
+          getIsInstalled: function() { return false; },
+          getRunningState: function() { return 'cannot_run'; }
+        };
+      }
+    } catch (e) {}
+  `);
+} catch (e) {}
+
+// Also protect isolated world
+try {
   if (Object.prototype.hasOwnProperty.call(navigator, 'webdriver') || 'webdriver' in navigator) {
     try {
       delete Object.getPrototypeOf(navigator).webdriver;
@@ -10,42 +70,9 @@ try {
       Object.defineProperty(navigator, 'webdriver', { get: () => undefined, configurable: true });
     }
   }
-
-  // Emulate authentic window.chrome for Google Identity Services
-  if (!window.chrome) {
-    window.chrome = {};
-  }
+  if (!window.chrome) window.chrome = {};
   if (!window.chrome.runtime) {
-    window.chrome.runtime = {
-      id: undefined,
-      connect: function() {},
-      sendMessage: function() {},
-    };
-  }
-  if (!window.chrome.loadTimes) {
-    window.chrome.loadTimes = function() {
-      const now = Date.now() / 1000;
-      return {
-        requestTime: now,
-        startLoadTime: now,
-        commitLoadTime: now,
-        finishDocumentLoadTime: now,
-        finishLoadTime: now,
-        firstPaintTime: now,
-        firstPaintAfterLoadTime: 0,
-        navigationType: 'Other',
-        wasFetchedViaSpdy: false,
-        wasNpnNegotiated: false,
-        npnNegotiatedProtocol: '',
-        wasAlternateProtocolAvailable: false,
-        connectionInfo: 'http/1.1'
-      };
-    };
-  }
-  if (!window.chrome.csi) {
-    window.chrome.csi = function() {
-      return { startE: Date.now(), onloadT: Date.now(), pageT: 80, tran: 15 };
-    };
+    window.chrome.runtime = { id: undefined, connect: function() {}, sendMessage: function() {} };
   }
 } catch (e) {}
 
@@ -234,9 +261,22 @@ const YOUTUBE_PREEMPTIVE_SCRIPT = `
 })();
 `;
 
+function isAuthHost(host) {
+  const h = (host || '').toLowerCase();
+  return h.includes('accounts.google.com') ||
+         h.includes('accounts.youtube.com') ||
+         h.includes('myaccount.google.com') ||
+         h.includes('mail.google.com') ||
+         h.includes('gstatic.com') ||
+         h.includes('recaptcha.net') ||
+         h.includes('apis.google.com') ||
+         h.includes('login.live.com') ||
+         h.includes('appleid.apple.com');
+}
+
 function initYouTubeShield() {
   const host = window.location.hostname || '';
-  if (host.includes('youtube.com')) {
+  if (host.includes('youtube.com') && !host.includes('accounts.youtube.com') && !host.includes('accounts.google.com')) {
     injectMainWorldScript(YOUTUBE_PREEMPTIVE_SCRIPT);
   }
 }
@@ -250,7 +290,7 @@ async function applyNativeBraveCosmetics() {
   const host = window.location.hostname || '';
   const url = window.location.href || '';
   if (!url || url.startsWith('about:') || url.startsWith('chrome:') || url.startsWith('data:') || url.startsWith('file:')) return;
-  if (host.includes('accounts.google.com') || host.includes('gstatic.com') || host.includes('recaptcha.net')) return;
+  if (isAuthHost(host)) return;
 
   try {
     const res = await ipcRenderer.invoke('shield:getCosmeticResources', url);
@@ -338,7 +378,7 @@ const COSMETIC_AD_FILTER_CSS = `
 function injectCosmeticShield() {
   // Never hide anything on Google login/auth domains
   const host = window.location.hostname || '';
-  if (host.includes('accounts.google.com') || host.includes('gstatic.com') || host.includes('recaptcha.net')) {
+  if (isAuthHost(host)) {
     return;
   }
   if (document.getElementById('findra-shield-cosmetics')) return;

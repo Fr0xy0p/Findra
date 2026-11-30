@@ -21,20 +21,21 @@ process.on('unhandledRejection', (reason) => {
   console.warn('[Findra Main Process] Safely handled unhandled rejection:', reason);
 });
 
+// Disable Blink AutomationControlled feature so navigator.webdriver is false (fixes Google "This browser or app may not be secure")
+app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled');
+
 // Enable native trackpad swipe history navigation gestures (macOS two-finger swipe)
 app.commandLine.appendSwitch('enable-features', 'TouchpadOverscrollHistoryNavigation');
 app.commandLine.appendSwitch('overscroll-history-navigation', '1');
-
-// Enable modern web authentication, credentials and cross-site cookie persistence (for Google Sign-In)
-app.commandLine.appendSwitch('disable-features', 'SameSiteByDefaultCookies,CookiesWithoutSameSiteMustBeSecure');
 
 // Findra Shield Native Brave adblock-rust Engine State
 let adblockEngine = null;
 let isShieldEnabled = true;
 let totalBlockedAds = 0;
 
-// Standard Chrome User Agent Generation (Matches Chrome/Brave exactly to prevent Google blocking sign-in)
-const CHROME_VERSION = '133.0.0.0';
+// Standard Chrome User Agent Generation (Matches Chromium engine version exactly to prevent Google blocking sign-in)
+const CHROME_VERSION = process.versions.chrome || '130.0.6723.191';
+const CHROME_MAJOR = CHROME_VERSION.split('.')[0] || '130';
 
 function getCleanChromeUA() {
   if (process.platform === 'darwin') {
@@ -44,6 +45,9 @@ function getCleanChromeUA() {
   }
   return `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_VERSION} Safari/537.36`;
 }
+
+// Global User-Agent fallback across entire runtime (all windows, popups, webviews, workers, and background fetches)
+app.userAgentFallback = getCleanChromeUA();
 
 function getMainSession() {
   return session.fromPartition('persist:findra-main');
@@ -55,26 +59,32 @@ function setupSessionPersistenceAndAuth() {
   const mainSes = getMainSession();
   const cleanUA = getCleanChromeUA();
 
-  // Set the standard Chrome User Agent globally on the session
+  // Set the standard Chrome User Agent globally on both main and default sessions
   mainSes.setUserAgent(cleanUA);
+  session.defaultSession.setUserAgent(cleanUA);
 
   // Set pristine Chrome Client Hints and Headers for Google Accounts
-  mainSes.webRequest.onBeforeSendHeaders((details, callback) => {
-    const url = details.url || '';
-    const headers = { ...details.requestHeaders };
+  const setupHeadersForSession = (ses) => {
+    ses.webRequest.onBeforeSendHeaders((details, callback) => {
+      const url = details.url || '';
+      const headers = { ...details.requestHeaders };
 
-    // Standard Chrome UA
-    headers['User-Agent'] = cleanUA;
+      // Standard Chrome UA
+      headers['User-Agent'] = cleanUA;
 
-    // For Google authentication and OAuth domains
-    if (url.includes('google.com') || url.includes('googleapis.com') || url.includes('gstatic.com') || url.includes('youtube.com')) {
-      headers['Sec-CH-UA'] = '"Not(A:Brand";v="99", "Google Chrome";v="133", "Chromium";v="133"';
-      headers['Sec-CH-UA-Mobile'] = '?0';
-      headers['Sec-CH-UA-Platform'] = process.platform === 'darwin' ? '"macOS"' : (process.platform === 'win32' ? '"Windows"' : '"Linux"');
-    }
+      // For Google authentication and OAuth domains
+      if (url.includes('google.com') || url.includes('googleapis.com') || url.includes('gstatic.com') || url.includes('youtube.com')) {
+        headers['Sec-CH-UA'] = `"Chromium";v="${CHROME_MAJOR}", "Google Chrome";v="${CHROME_MAJOR}", "Not?A_Brand";v="99"`;
+        headers['Sec-CH-UA-Mobile'] = '?0';
+        headers['Sec-CH-UA-Platform'] = process.platform === 'darwin' ? '"macOS"' : (process.platform === 'win32' ? '"Windows"' : '"Linux"');
+      }
 
-    callback({ requestHeaders: headers });
-  });
+      callback({ requestHeaders: headers });
+    });
+  };
+
+  setupHeadersForSession(mainSes);
+  setupHeadersForSession(session.defaultSession);
 
   // Automatically flush cookies to SQLite disk storage when changed so logins are permanently remembered
   mainSes.cookies.on('changed', () => {
@@ -444,13 +454,13 @@ function createTab(initialUrl = null) {
           center: true,
           title: 'Sign In',
           autoHideMenuBar: true,
+          userAgent: getCleanChromeUA(),
           webPreferences: {
             partition: 'persist:findra-main',
             contextIsolation: true,
             nodeIntegration: false,
             webSecurity: true,
-            preload: path.join(__dirname, 'tab-preload.js'),
-            userAgent: getCleanChromeUA()
+            preload: path.join(__dirname, 'tab-preload.js')
           }
         }
       };
@@ -463,6 +473,15 @@ function createTab(initialUrl = null) {
       }
     } catch (e) {}
     return { action: 'deny' };
+  });
+
+  // Ensure any newly spawned popup or OAuth window gets clean standard Chrome User-Agent immediately
+  wc.on('did-create-window', (childWindow) => {
+    try {
+      if (childWindow && !childWindow.isDestroyed() && childWindow.webContents) {
+        childWindow.webContents.setUserAgent(getCleanChromeUA());
+      }
+    } catch (e) {}
   });
 
   // Load URL
@@ -1042,6 +1061,44 @@ function createWindow() {
   setupApplicationMenu();
 }
 
+function isAuthOrIdentityRequest(url, referrer) {
+  const u = (url || '').toLowerCase();
+  const r = (referrer || '').toLowerCase();
+
+  // If request originates from an authentication, signup, or account management flow
+  if (r.includes('accounts.google.com') ||
+      r.includes('accounts.youtube.com') ||
+      r.includes('myaccount.google.com') ||
+      r.includes('mail.google.com') ||
+      r.includes('login.live.com') ||
+      r.includes('appleid.apple.com') ||
+      r.includes('github.com/login')) {
+    return true;
+  }
+
+  // Target authentication, account management, identity, token, telemetry verification, and captcha endpoints
+  if (u.includes('accounts.google.com') ||
+      u.includes('accounts.youtube.com') ||
+      u.includes('myaccount.google.com') ||
+      u.includes('ssl.gstatic.com') ||
+      u.includes('www.gstatic.com') ||
+      u.includes('gstatic.com/recaptcha') ||
+      u.includes('google.com/recaptcha') ||
+      u.includes('recaptcha.net') ||
+      u.includes('apis.google.com') ||
+      u.includes('oauth2.googleapis.com') ||
+      u.includes('identitytoolkit.googleapis.com') ||
+      u.includes('play.google.com/log') ||
+      u.includes('googleusercontent.com') ||
+      u.includes('login.live.com') ||
+      u.includes('appleid.apple.com') ||
+      u.includes('github.com/session')) {
+    return true;
+  }
+
+  return false;
+}
+
 function setupAdblockInSession(ses) {
   if (!ses || !ses.webRequest) return;
 
@@ -1059,8 +1116,8 @@ function setupAdblockInSession(ses) {
       return callback({});
     }
 
-    // Never block Google / YouTube account login or authentication endpoints
-    if (url.includes('accounts.google.com') || url.includes('accounts.youtube.com') || url.includes('gstatic.com/recaptcha')) {
+    // Never block Google, YouTube, Gmail or other account sign-up, login, or authentication endpoints
+    if (isAuthOrIdentityRequest(url, details.referrer)) {
       return callback({});
     }
 
