@@ -28,7 +28,9 @@ if (window.findraBrowser && window.findraBrowser.platform !== 'darwin') {
 
 // ---------------- TAB MANAGEMENT ----------------
 function renderTabs(tabList, activeId) {
-  tabStrip.innerHTML = '';
+  // Remove existing tab elements while preserving the new tab button
+  const existingTabs = tabStrip.querySelectorAll('.browser-tab');
+  existingTabs.forEach(el => el.remove());
 
   tabList.forEach((tab) => {
     const tabEl = document.createElement('div');
@@ -84,8 +86,26 @@ function renderTabs(tabList, activeId) {
       window.findraBrowser.showTabContextMenu(tab.id);
     };
 
-    tabStrip.appendChild(tabEl);
+    // Place tab immediately before the new tab button
+    if (btnNewTab && btnNewTab.parentNode === tabStrip) {
+      tabStrip.insertBefore(tabEl, btnNewTab);
+    } else {
+      tabStrip.appendChild(tabEl);
+    }
+
+    if (tab.id === activeId) {
+      setTimeout(() => {
+        try {
+          tabEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+        } catch (e) {}
+      }, 0);
+    }
   });
+
+  // Ensure btnNewTab is inside tabStrip directly adjacent to the last tab
+  if (btnNewTab && btnNewTab.parentNode !== tabStrip) {
+    tabStrip.appendChild(btnNewTab);
+  }
 }
 
 function createFallbackFavicon(title) {
