@@ -332,6 +332,23 @@ body.is-fullscreen #custom-traffic-lights {
   cursor: default;
 }
 
+#btn-media.media-playing {
+  border: 2px solid #f59e0b;
+  box-shadow: 0 0 0 1.5px #ffffff;
+  background: #23252b;
+  color: #f8fafc;
+}
+
+#btn-media.media-playing:hover {
+  background: #2c2f37;
+  color: #ffffff;
+}
+
+#btn-media.media-paused {
+  border: 1.5px solid rgba(245, 158, 11, 0.55);
+  color: #cbd5e1;
+}
+
 /* Omnibox / Address Bar (Brave Capsule Style) */
 #omnibox-wrapper {
   -webkit-app-region: no-drag;

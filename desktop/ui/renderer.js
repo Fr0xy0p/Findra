@@ -240,9 +240,10 @@ if (window.findraBrowser) {
 
 const btnMedia = document.getElementById('btn-media');
 if (btnMedia) {
-  btnMedia.onclick = () => {
-    const activeTab = document.querySelector('.browser-tab.active');
-    if (activeTab) activeTab.click();
+  btnMedia.onclick = async () => {
+    if (window.findraBrowser && window.findraBrowser.toggleMediaPlayback) {
+      await window.findraBrowser.toggleMediaPlayback();
+    }
   };
 }
 
@@ -463,6 +464,20 @@ document.addEventListener('click', (e) => {
 window.findraBrowser.onTabsUpdated(({ tabs, activeTabId, isSidePanelOpen }) => {
   renderTabs(tabs, activeTabId);
   btnSidepanel.classList.toggle('active', isSidePanelOpen);
+
+  if (btnMedia && Array.isArray(tabs)) {
+    const playingTab = tabs.find((t) => t.isAudioPlaying);
+    const pausedMediaTab = !playingTab && tabs.find((t) => t.hasMedia);
+    btnMedia.classList.toggle('media-playing', Boolean(playingTab));
+    btnMedia.classList.toggle('media-paused', Boolean(pausedMediaTab));
+    if (playingTab) {
+      btnMedia.title = `Pause media (${playingTab.title || 'Playing'})`;
+    } else if (pausedMediaTab) {
+      btnMedia.title = `Play media (${pausedMediaTab.title || 'Paused'})`;
+    } else {
+      btnMedia.title = 'Media Controls';
+    }
+  }
 });
 
 window.findraBrowser.onNavigationState(({ url, canGoBack, canGoForward, isLoading }) => {

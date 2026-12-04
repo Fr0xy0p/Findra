@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('findraBrowser', {
   // Features
   toggleSidePanel: () => ipcRenderer.send('browser:toggleSidePanel'),
   openSidePanelWithPrompt: (prompt) => ipcRenderer.send('browser:openSidePanelWithPrompt', prompt),
+  toggleMediaPlayback: () => ipcRenderer.invoke('media:togglePlayback'),
   fetchSuggestions: (query) => ipcRenderer.invoke('browser:fetchSuggestions', query),
   showSuggestionsPopover: (payload) => ipcRenderer.send('suggestions:show', payload),
   hideSuggestionsPopover: () => ipcRenderer.send('suggestions:hide'),

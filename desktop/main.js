@@ -748,6 +748,7 @@ function broadcastTabState() {
       favicon: tab.favicon,
       isLoading: Boolean(tab.isLoading),
       isAudioPlaying: Boolean(tab.isAudioPlaying),
+      hasMedia: Boolean(tab.hasMedia),
       isActive: id === activeTabId
     });
   }
@@ -834,6 +835,7 @@ function createTab(initialUrl = null) {
     favicon: null,
     isLoading: true,
     isAudioPlaying: false,
+    hasMedia: false,
     blockedCount: 0
   };
 
@@ -841,11 +843,13 @@ function createTab(initialUrl = null) {
 
   const wc = view.webContents;
 
-  // Reset per-tab blocked counter when a new top-level document navigation starts
+  // Reset per-tab blocked counter & media state when a new top-level document navigation starts
   wc.on('did-start-navigation', (_e, _navUrl, isInPlace, isMainFrame) => {
     if (!isTabAlive(tab) || !isWindowAlive(mainWindow)) return;
     if (isMainFrame && !isInPlace) {
       tab.blockedCount = 0;
+      tab.hasMedia = false;
+      tab.isAudioPlaying = false;
       if (id === activeTabId) {
         try {
           mainWindow.webContents.send('shield:stats', {
@@ -914,6 +918,7 @@ function createTab(initialUrl = null) {
   wc.on('media-started-playing', () => {
     if (!isTabAlive(tab) || !isWindowAlive(mainWindow)) return;
     tab.isAudioPlaying = true;
+    tab.hasMedia = true;
     broadcastTabState();
   });
 
@@ -1622,6 +1627,101 @@ function setupIpcHandlers() {
     const target = item && (item.url || item.value);
     if (target) {
       navigateActiveTab(target);
+    }
+  });
+
+  // Global Media Play/Pause Control for Toolbar Music Icon
+  ipcMain.handle('media:togglePlayback', async () => {
+    const activeTab = tabs.get(activeTabId);
+    let targetTab = null;
+
+    // 1. Prefer currently playing tab (active tab first if it's playing)
+    if (isTabAlive(activeTab) && activeTab.isAudioPlaying) {
+      targetTab = activeTab;
+    } else {
+      for (const [, t] of tabs.entries()) {
+        if (isTabAlive(t) && t.isAudioPlaying) {
+          targetTab = t;
+          break;
+        }
+      }
+    }
+
+    // 2. Otherwise prefer active tab if it has paused media, or any tab with paused media
+    if (!targetTab) {
+      if (isTabAlive(activeTab) && activeTab.hasMedia) {
+        targetTab = activeTab;
+      } else {
+        for (const [, t] of tabs.entries()) {
+          if (isTabAlive(t) && t.hasMedia) {
+            targetTab = t;
+            break;
+          }
+        }
+      }
+    }
+
+    // 3. Fallback to active tab
+    if (!targetTab && isTabAlive(activeTab)) {
+      targetTab = activeTab;
+    }
+    if (!targetTab) return { state: 'none' };
+
+    const toggleScript = `
+      (function() {
+        const mediaEls = Array.from(document.querySelectorAll('video, audio'));
+        const playing = mediaEls.filter(el => !el.paused && !el.ended && el.readyState > 0);
+        if (playing.length > 0) {
+          playing.forEach(el => { try { el.pause(); } catch (e) {} });
+          return { state: 'paused', count: playing.length };
+        }
+        const candidate = mediaEls.find(el => el.readyState > 0 || el.currentSrc || el.src) || mediaEls[0];
+        if (candidate) {
+          try {
+            const p = candidate.play();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+            return { state: 'playing', count: 1 };
+          } catch (e) {}
+        }
+        const ytBtn = document.querySelector('.ytp-play-button');
+        if (ytBtn) {
+          ytBtn.click();
+          return { state: 'toggled', count: 1 };
+        }
+        return { state: 'none', count: 0 };
+      })();
+    `;
+
+    try {
+      const wc = targetTab.view.webContents;
+      let result = await wc.executeJavaScript(toggleScript, true);
+
+      // If nothing found in top frame, check subframes (embedded players)
+      if ((!result || result.state === 'none') && wc.mainFrame && Array.isArray(wc.mainFrame.framesInSubtree)) {
+        for (const frame of wc.mainFrame.framesInSubtree) {
+          if (frame === wc.mainFrame) continue;
+          try {
+            const subRes = await frame.executeJavaScript(toggleScript, true);
+            if (subRes && subRes.state !== 'none') {
+              result = subRes;
+              break;
+            }
+          } catch (e) {}
+        }
+      }
+
+      if (result && result.state === 'paused') {
+        targetTab.isAudioPlaying = false;
+        broadcastTabState();
+      } else if (result && result.state === 'playing') {
+        targetTab.isAudioPlaying = true;
+        targetTab.hasMedia = true;
+        broadcastTabState();
+      }
+
+      return result || { state: 'none' };
+    } catch (e) {
+      return { state: 'error' };
     }
   });
 
