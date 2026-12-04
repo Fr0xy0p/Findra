@@ -15,7 +15,6 @@ import {
   Zap,
   Cpu,
   Layers,
-  Sparkles,
   ExternalLink,
   Compass,
   Code2,
@@ -155,12 +154,6 @@ export const App: React.FC = () => {
     e.preventDefault();
     if (!homeInput.trim()) return;
     executeSearch(homeInput.trim(), 1);
-  };
-
-  const handleHomeAiSearch = () => {
-    if (homeInput.trim()) {
-      executeSearch(homeInput.trim() + ' --ai', 1);
-    }
   };
 
   // Sync dark mode class with HTML element
@@ -457,15 +450,6 @@ export const App: React.FC = () => {
               />
 
               <div className="flex items-center gap-2 flex-shrink-0">
-                <button
-                  type="button"
-                  onClick={handleHomeAiSearch}
-                  className="p-1.5 rounded-lg text-purple-400 hover:text-purple-300 hover:bg-purple-500/15 transition-colors cursor-pointer"
-                  title="Ask Findra AI"
-                >
-                  <Sparkles className="w-4 h-4" />
-                </button>
-
                 <button
                   type="submit"
                   className="flex items-center space-x-1.5 h-9 px-3.5 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/15 text-slate-200 text-xs font-semibold transition-colors cursor-pointer"

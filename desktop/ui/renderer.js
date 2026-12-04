@@ -10,7 +10,6 @@ const omniboxInput = document.getElementById('omnibox-input');
 const suggestionsMenu = document.getElementById('suggestions-menu');
 const btnQuickGoogle = document.getElementById('btn-quick-google');
 const btnQuickYt = document.getElementById('btn-quick-yt');
-const btnSidepanel = document.getElementById('btn-sidepanel');
 
 let currentSuggestions = [];
 let selectedSuggestionIndex = -1;
@@ -274,9 +273,6 @@ if (btnQuickGoogle) {
 if (btnQuickYt) {
   btnQuickYt.onclick = () => window.findraBrowser.navigate('https://www.youtube.com');
 }
-if (btnSidepanel) {
-  btnSidepanel.onclick = () => window.findraBrowser.toggleSidePanel();
-}
 
 // Cloud Settings Modal
 const btnCloudConfig = document.getElementById('btn-cloud-config');
@@ -461,9 +457,8 @@ document.addEventListener('click', (e) => {
 });
 
 // ---------------- IPC LISTENERS FROM MAIN PROCESS ----------------
-window.findraBrowser.onTabsUpdated(({ tabs, activeTabId, isSidePanelOpen }) => {
+window.findraBrowser.onTabsUpdated(({ tabs, activeTabId }) => {
   renderTabs(tabs, activeTabId);
-  btnSidepanel.classList.toggle('active', isSidePanelOpen);
 
   if (btnMedia && Array.isArray(tabs)) {
     const playingTab = tabs.find((t) => t.isAudioPlaying);

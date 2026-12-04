@@ -1108,6 +1108,9 @@ function navigateActiveTab(input) {
 }
 
 function toggleSidePanel() {
+  // Findra AI side panel temporarily disabled
+  isSidePanelOpen = false;
+  return;
   if (!isWindowAlive(mainWindow)) return;
   isSidePanelOpen = !isSidePanelOpen;
 
@@ -1267,11 +1270,6 @@ function setupApplicationMenu() {
               mainWindow.webContents.send('shortcut:focusOmnibox');
             }
           }
-        },
-        {
-          label: 'Toggle Findra AI Panel',
-          accelerator: 'CmdOrCtrl+B',
-          click: toggleSidePanel
         },
         {
           label: 'Reload Page',
@@ -1454,12 +1452,11 @@ function setupIpcHandlers() {
     }
   });
   ipcMain.on('browser:goHome', () => navigateActiveTab(getNewTabUrl()));
-  ipcMain.on('browser:toggleSidePanel', toggleSidePanel);
-  ipcMain.on('browser:openSidePanelWithPrompt', (_e, prompt) => {
-    if (!isSidePanelOpen) toggleSidePanel();
-    if (sidePanelView && !sidePanelView.isDestroyed?.() && sidePanelView.webContents && !sidePanelView.webContents.isDestroyed()) {
-      sidePanelView.webContents.send('ai:set-prompt', prompt);
-    }
+  ipcMain.on('browser:toggleSidePanel', () => {
+    // Findra AI side panel temporarily disabled
+  });
+  ipcMain.on('browser:openSidePanelWithPrompt', () => {
+    // Findra AI side panel temporarily disabled
   });
 
   // ---------------- FINDRA AI IPC HANDLERS ----------------
