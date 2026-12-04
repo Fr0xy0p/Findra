@@ -22,6 +22,21 @@ contextBridge.exposeInMainWorld('findraBrowser', {
   toggleSidePanel: () => ipcRenderer.send('browser:toggleSidePanel'),
   openSidePanelWithPrompt: (prompt) => ipcRenderer.send('browser:openSidePanelWithPrompt', prompt),
   fetchSuggestions: (query) => ipcRenderer.invoke('browser:fetchSuggestions', query),
+  showSuggestionsPopover: (payload) => ipcRenderer.send('suggestions:show', payload),
+  hideSuggestionsPopover: () => ipcRenderer.send('suggestions:hide'),
+  setSuggestionHighlight: (index) => ipcRenderer.send('suggestions:highlight', index),
+
+  // Extensions Toolbar & Chrome Web Store Integration
+  toggleExtensionsPopover: () => ipcRenderer.send('extensions:togglePopover'),
+  closeExtensionsPopover: () => ipcRenderer.send('extensions:closePopover'),
+  installStoreExtension: (urlOrId) => ipcRenderer.invoke('extensions:installFromStoreUrl', urlOrId),
+  getExtensionsSummary: () => ipcRenderer.invoke('extensions:getSummary'),
+  onExtensionsUpdated: (callback) => {
+    ipcRenderer.on('extensions:updated', (_event, list) => callback(list));
+  },
+  onExtensionStoreContext: (callback) => {
+    ipcRenderer.on('extensions:store-context', (_event, info) => callback(info));
+  },
 
   // Findra Shield (Ad & Tracker Blocker)
   getShieldStatus: () => ipcRenderer.invoke('shield:getStatus'),

@@ -88,7 +88,81 @@ try {
       onShieldStats: (cb) => ipcRenderer.on('shield:stats', (_e, data) => cb(data)),
       getCloudUrl: () => ipcRenderer.invoke('browser:getCloudUrl'),
       navigate: (url) => ipcRenderer.send('browser:navigate', url),
+      openSidePanelWithPrompt: (prompt) => ipcRenderer.send('browser:openSidePanelWithPrompt', prompt)
     });
+  }
+
+  // Expose extensions manager API strictly to Findra's local extensions.html page
+  if (window.location.protocol === 'file:' && window.location.pathname.endsWith('/extensions.html')) {
+    contextBridge.exposeInMainWorld('findraExtensions', {
+      list: () => ipcRenderer.invoke('extensions:list'),
+      installFromStore: (urlOrId) => ipcRenderer.invoke('extensions:installFromStoreUrl', urlOrId),
+      loadUnpacked: () => ipcRenderer.invoke('extensions:loadUnpacked'),
+      toggle: (id, enabled) => ipcRenderer.invoke('extensions:toggle', { id, enabled }),
+      remove: (id) => ipcRenderer.invoke('extensions:remove', id),
+      openPopup: (popupUrl) => ipcRenderer.send('extensions:openPopup', popupUrl),
+      openOptions: (optionsUrl) => ipcRenderer.send('extensions:openOptions', optionsUrl),
+      openStore: () => ipcRenderer.send('extensions:openStoreTab'),
+      getStoreContext: () => ipcRenderer.invoke('extensions:getStoreContext'),
+      onExtensionsUpdated: (cb) => {
+        const handler = (_e, list) => cb(list);
+        ipcRenderer.on('extensions:updated', handler);
+        return () => ipcRenderer.removeListener('extensions:updated', handler);
+      }
+    });
+  }
+
+  // Chrome Web Store "Add to Chrome" click bridge -> installs directly into Findra Browser
+  if (
+    window.location.hostname === 'chromewebstore.google.com' ||
+    (window.location.hostname === 'chrome.google.com' && window.location.pathname.startsWith('/webstore'))
+  ) {
+    const showInstallToast = (message, isError = false) => {
+      try {
+        let toast = document.getElementById('findra-cws-toast');
+        if (!toast) {
+          toast = document.createElement('div');
+          toast.id = 'findra-cws-toast';
+          toast.style.cssText =
+            'position:fixed;bottom:24px;right:24px;z-index:2147483647;padding:12px 16px;border-radius:10px;font:600 13px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;color:#fff;box-shadow:0 12px 30px rgba(0,0,0,0.45);transition:opacity 0.2s;';
+          document.body.appendChild(toast);
+        }
+        toast.style.background = isError ? '#dc2626' : '#0f172a';
+        toast.style.border = isError ? '1px solid #f87171' : '1px solid #38bdf8';
+        toast.textContent = message;
+        toast.style.opacity = '1';
+        clearTimeout(window.__findraCwsToastTimer);
+        window.__findraCwsToastTimer = setTimeout(() => {
+          if (toast) toast.style.opacity = '0';
+        }, 3500);
+      } catch (e) {}
+    };
+
+    window.addEventListener(
+      'click',
+      async (e) => {
+        if (!window.location.pathname.includes('/detail/')) return;
+        const btn = e.target && e.target.closest ? e.target.closest('button') : null;
+        if (!btn) return;
+        const label = (btn.innerText || btn.textContent || '').trim();
+        if (!/^add to chrome$/i.test(label) && !/^install$/i.test(label)) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+        showInstallToast('Downloading & installing Chrome extension into Findra...');
+        try {
+          const res = await ipcRenderer.invoke('extensions:installFromStoreUrl', window.location.href);
+          if (res && res.ok) {
+            showInstallToast(`Installed "${res.extension?.name || 'Extension'}" in Findra!`);
+          } else {
+            showInstallToast(res?.error || 'Could not install extension.', true);
+          }
+        } catch (err) {
+          showInstallToast(err?.message || 'Could not install extension.', true);
+        }
+      },
+      true
+    );
   }
 } catch (e) {}
 

@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Extensions — Findra Browser</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #111116;
+      color: #f1f5f9;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 32px;
+      background: #16161f;
+      border-bottom: 1px solid #262638;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #2563eb, #38bdf8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #ffffff;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn {
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 8px;
+      border: 1px solid #2e2e42;
+      background: #1e1e2c;
+      color: #f1f5f9;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s;
+    }
+
+    .btn:hover { background: #28283a; border-color: #38bdf8; }
+
+    .btn-primary {
+      background: #2563eb;
+      border-color: #2563eb;
+      color: #ffffff;
+    }
+
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .container {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 28px 24px 60px;
+    }
+
+    .installer-card {
+      background: #171722;
+      border: 1px solid #262638;
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 28px;
+    }
+
+    .installer-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .installer-desc {
+      font-size: 12.5px;
+      color: #94a3b8;
+      margin-bottom: 14px;
+      line-height: 1.5;
+    }
+
+    .installer-form {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .installer-input {
+      flex: 1;
+      min-width: 260px;
+      height: 38px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid #2e2e42;
+      background: #101018;
+      color: #f8fafc;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .installer-input:focus { border-color: #38bdf8; }
+
+    .feedback {
+      margin-top: 10px;
+      font-size: 12.5px;
+      color: #34d399;
+    }
+
+    .feedback.error { color: #f87171; }
+    .feedback.hidden { display: none; }
+
+    .section-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin-bottom: 14px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: #171722;
+      border: 1px solid #262638;
+      border-radius: 14px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .card-top {
+      display: flex;
+      gap: 12px;
+    }
+
+    .card-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      background: #232334;
+      object-fit: contain;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      flex-shrink: 0;
+    }
+
+    .card-info { min-width: 0; flex: 1; }
+
+    .card-name {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: #ffffff;
+      margin-bottom: 3px;
+    }
+
+    .card-badges {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: #94a3b8;
+      margin-bottom: 8px;
+    }
+
+    .pill {
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #222234;
+      border: 1px solid #303048;
+      font-size: 10px;
+      font-weight: 600;
+      color: #cbd5e1;
+    }
+
+    .card-desc {
+      font-size: 12px;
+      color: #94a3b8;
+      line-height: 1.45;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 12px;
+      border-top: 1px solid #232332;
+      gap: 8px;
+    }
+
+    .card-btns {
+      display: flex;
+      gap: 6px;
+    }
+
+    .sm-btn {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid #2e2e42;
+      background: #222232;
+      color: #e2e8f0;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .sm-btn:hover { background: #2c2c40; border-color: #38bdf8; }
+    .sm-btn.danger:hover { border-color: #ef4444; color: #fca5a5; }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 36px;
+      height: 20px;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: #334155;
+      border-radius: 20px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .slider:before {
+      content: "";
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      left: 3px;
+      top: 3px;
+      border-radius: 50%;
+      background: #ffffff;
+      transition: 0.2s;
+    }
+    .switch input:checked + .slider { background: #10b981; }
+    .switch input:checked + .slider:before { transform: translateX(16px); }
+
+    .empty-box {
+      background: #171722;
+      border: 1px dashed #2e2e42;
+      border-radius: 14px;
+      padding: 40px 24px;
+      text-align: center;
+      color: #94a3b8;
+      font-size: 13.5px;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">
+        <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none"><path d="M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5a2.5 2.5 0 0 0-5 0V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5a2.5 2.5 0 0 1 0 5H2v4c0 1.1.9 2 2 2h3.8v-1.5a2.5 2.5 0 0 1 5 0V22H17c1.1 0 2-.9 2-2v-4h1.5a2.5 2.5 0 0 0 0-5z"/></svg>
+      </div>
+      <span>Findra Extensions</span>
+    </div>
+    <div class="topbar-actions">
+      <button id="btn-load-unpacked" class="btn">+ Load Unpacked</button>
+      <button id="btn-open-cws" class="btn btn-primary">Browse Chrome Web Store ↗</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="installer-card">
+      <div class="installer-title">Install Directly from Chrome Web Store</div>
+      <div class="installer-desc">
+        Paste any Chrome Web Store extension link (for example, <code>https://chromewebstore.google.com/detail/...</code>) or its 32-character ID — or browse the Chrome Web Store and click <strong>Add to Chrome</strong>.
+      </div>
+      <form id="install-form" class="installer-form">
+        <input
+          id="install-input"
+          class="installer-input"
+          type="text"
+          placeholder="https://chromewebstore.google.com/detail/dark-reader/eimadpbcbfnmbkopoojfekhnkhdbieeh"
+        />
+        <button id="btn-install" type="submit" class="btn btn-primary">Install Extension</button>
+      </form>
+      <div id="feedback" class="feedback hidden"></div>
+    </section>
+
+    <div class="section-title" id="count-title">Installed Extensions (0)</div>
+    <div id="ext-grid" class="grid"></div>
+  </main>
+
+  <script>
+    const extGrid = document.getElementById('ext-grid');
+    const countTitle = document.getElementById('count-title');
+    const installForm = document.getElementById('install-form');
+    const installInput = document.getElementById('install-input');
+    const btnInstall = document.getElementById('btn-install');
+    const feedback = document.getElementById('feedback');
+
+    function showFeedback(text, isError = false) {
+      feedback.textContent = text;
+      feedback.className = `feedback${isError ? ' error' : ''}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function render(list) {
+      const items = Array.isArray(list) ? list : [];
+      countTitle.textContent = `Installed Extensions (${items.length})`;
+
+      if (items.length === 0) {
+        extGrid.innerHTML = `
+          <div class="empty-box" style="grid-column: 1 / -1;">
+            No extensions installed yet.<br/>
+            Install one from the <strong>Chrome Web Store</strong> above or click <strong>+ Load Unpacked</strong> to load a local extension folder.
+          </div>
+        `;
+        return;
+      }
+
+      extGrid.innerHTML = '';
+      for (const ext of items) {
+        const card = document.createElement('div');
+        card.className = 'card';
+        const iconHtml = ext.iconDataUrl
+          ? `<img class="card-icon" src="${ext.iconDataUrl}" alt="" />`
+          : `<div class="card-icon">🧩</div>`;
+
+        card.innerHTML = `
+          <div class="card-top">
+            ${iconHtml}
+            <div class="card-info">
+              <div class="card-name">${escapeHtml(ext.name)}</div>
+              <div class="card-badges">
+                <span class="pill">v${escapeHtml(ext.version)}</span>
+                <span class="pill">${ext.source === 'cws' ? 'Chrome Web Store' : 'Unpacked'}</span>
+              </div>
+              <div class="card-desc">${escapeHtml(ext.description || ext.path || 'Chrome extension loaded in Findra.')}</div>
+            </div>
+          </div>
+          <div class="card-footer">
+            <div class="card-btns">
+              ${ext.enabled && ext.popupUrl ? '<button class="sm-btn btn-popup">Open Popup</button>' : ''}
+              ${ext.enabled && ext.optionsUrl ? '<button class="sm-btn btn-options">Options</button>' : ''}
+              <button class="sm-btn danger btn-remove">Remove</button>
+            </div>
+            <label class="switch" title="${ext.enabled ? 'Disable' : 'Enable'}">
+              <input type="checkbox" class="chk-toggle" ${ext.enabled ? 'checked' : ''} />
+              <span class="slider"></span>
+            </label>
+          </div>
+        `;
+
+        const popupBtn = card.querySelector('.btn-popup');
+        if (popupBtn) popupBtn.onclick = () => window.findraExtensions.openPopup(ext.popupUrl);
+
+        const optionsBtn = card.querySelector('.btn-options');
+        if (optionsBtn) optionsBtn.onclick = () => window.findraExtensions.openOptions(ext.optionsUrl);
+
+        card.querySelector('.btn-remove').onclick = async () => {
+          await window.findraExtensions.remove(ext.id);
+        };
+
+        card.querySelector('.chk-toggle').onchange = async (e) => {
+          const res = await window.findraExtensions.toggle(ext.id, e.target.checked);
+          if (!res?.ok) {
+            showFeedback(res?.error || 'Could not toggle extension.', true);
+            load();
+          }
+        };
+
+        extGrid.appendChild(card);
+      }
+    }
+
+    installForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const val = installInput.value.trim();
+      if (!val) return;
+      btnInstall.disabled = true;
+      btnInstall.textContent = 'Installing...';
+      showFeedback('Downloading and unpacking Chrome extension...');
+      try {
+        const res = await window.findraExtensions.installFromStore(val);
+        if (res && res.ok) {
+          showFeedback(`Successfully installed "${res.extension?.name || 'Extension'}"!`);
+          installInput.value = '';
+          render(res.extensions);
+        } else {
+          showFeedback(res?.error || 'Failed to install extension.', true);
+        }
+      } catch (err) {
+        showFeedback(err?.message || 'Install failed.', true);
+      } finally {
+        btnInstall.disabled = false;
+        btnInstall.textContent = 'Install Extension';
+      }
+    };
+
+    document.getElementById('btn-load-unpacked').onclick = async () => {
+      const res = await window.findraExtensions.loadUnpacked();
+      if (res && res.ok) {
+        showFeedback(`Loaded unpacked extension "${res.extension?.name || 'Extension'}"!`);
+        render(res.extensions);
+      } else if (res && !res.canceled && res.error) {
+        showFeedback(res.error, true);
+      }
+    };
+
+    document.getElementById('btn-open-cws').onclick = () => {
+      window.findraExtensions.openStore();
+    };
+
+    async function load() {
+      const list = await window.findraExtensions.list();
+      render(list);
+    }
+
+    window.findraExtensions.onExtensionsUpdated(render);
+    load();
+  </script>
+</body>
+</html>

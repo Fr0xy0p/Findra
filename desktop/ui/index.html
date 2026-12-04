@@ -90,8 +90,13 @@
 
       <!-- Action cluster: Brave Icons (Extensions, Media, Sidebar, Downloads, Shield, Menu) -->
       <div class="action-cluster">
-        <button id="btn-extensions" class="nav-btn" title="Extensions">
+        <button id="btn-add-cws-ext" class="add-cws-btn hidden" title="Install this Chrome Web Store extension in Findra">
+          + Add to Findra
+        </button>
+
+        <button id="btn-extensions" class="nav-btn ext-btn" title="Extensions & Chrome Web Store">
           <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5a2.5 2.5 0 0 0-5 0V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5a2.5 2.5 0 0 1 0 5H2v4c0 1.1.9 2 2 2h3.8v-1.5a2.5 2.5 0 0 1 5 0V22H17c1.1 0 2-.9 2-2v-4h1.5a2.5 2.5 0 0 0 0-5z"/></svg>
+          <span id="ext-badge" class="ext-count-pill hidden">0</span>
         </button>
 
         <button id="btn-media" class="nav-btn" title="Media Controls">
@@ -117,41 +122,6 @@
         <!-- Hamburger Menu -->
         <button id="btn-menu" class="nav-btn" title="Customize and control Findra">
           <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-        </button>
-      </div>
-    </div>
-
-    <!-- ROW 3: BOOKMARKS BAR -->
-    <div id="bookmarks-bar">
-      <!-- 4-dots grid icon (All Bookmarks / Apps) -->
-      <button id="btn-bookmarks-grid" class="bookmarks-grid-btn" title="All Bookmarks & Apps">
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
-          <circle cx="5" cy="5" r="2.5"/><circle cx="12" cy="5" r="2.5"/><circle cx="19" cy="5" r="2.5"/>
-          <circle cx="5" cy="12" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="19" cy="12" r="2.5"/>
-          <circle cx="5" cy="19" r="2.5"/><circle cx="12" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/>
-        </svg>
-      </button>
-
-      <!-- Bookmarks List Matching Screenshot -->
-      <div id="bookmarks-list">
-        <button class="bookmark-chip" data-url="https://enggroom.com" title="enggroom">
-          <span class="bm-icon" style="color: #22c55e;">⬡</span>
-          <span class="bm-title">enggroom</span>
-        </button>
-
-        <button class="bookmark-chip" data-url="https://codeforces.com" title="Codeforces home">
-          <span class="bm-icon" style="color: #ef4444;">∐</span>
-          <span class="bm-title">Codeforces home</span>
-        </button>
-
-        <button class="bookmark-chip" data-url="https://pokemonbandit.com" title="pokemon bandit">
-          <span class="bm-icon" style="color: #06b6d4;">◉</span>
-          <span class="bm-title">pokemon bandit</span>
-        </button>
-
-        <button class="bookmark-chip" data-url="https://newtonschool.co" title="Newton School">
-          <span class="bm-icon" style="color: #3b82f6;">◆</span>
-          <span class="bm-title">Newton School</span>
         </button>
       </div>
     </div>

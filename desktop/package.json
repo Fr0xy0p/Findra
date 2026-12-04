@@ -33,8 +33,10 @@
     "files": [
       "main.js",
       "ai-engine.js",
+      "extension-manager.js",
       "preload.js",
       "ai-preload.js",
+      "ext-preload.js",
       "tab-preload.js",
       "ui/**/*",
       "package.json"

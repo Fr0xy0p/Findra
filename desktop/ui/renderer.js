@@ -37,8 +37,14 @@ function renderTabs(tabList, activeId) {
     tabEl.className = `browser-tab ${tab.id === activeId ? 'active' : ''}`;
     tabEl.title = tab.title || tab.url;
 
-    // Favicon or letter badge
-    if (tab.favicon) {
+    // Favicon or Findra Dolphin logo on New Tab / letter badge
+    const isNewTabPage = (tab.url && tab.url.includes('newtab.html')) || (!tab.favicon && tab.title === 'New Tab');
+    if (isNewTabPage) {
+      const img = document.createElement('img');
+      img.className = 'tab-favicon';
+      img.src = 'findra-logo.png';
+      tabEl.appendChild(img);
+    } else if (tab.favicon) {
       const img = document.createElement('img');
       img.className = 'tab-favicon';
       img.src = tab.favicon;
@@ -136,27 +142,100 @@ if (btnBookmark) {
   };
 }
 
-// Bookmarks Bar chips
-document.querySelectorAll('.bookmark-chip').forEach(chip => {
-  chip.onclick = () => {
-    const url = chip.getAttribute('data-url');
-    if (url && window.findraBrowser && window.findraBrowser.navigate) {
-      window.findraBrowser.navigate(url);
-    }
-  };
-});
-
-const btnBookmarksGrid = document.getElementById('btn-bookmarks-grid');
-if (btnBookmarksGrid) {
-  btnBookmarksGrid.onclick = () => window.findraBrowser.goHome();
-}
-
 // Right Action Toolbar
 const btnExtensions = document.getElementById('btn-extensions');
+const extBadge = document.getElementById('ext-badge');
+const btnAddCwsExt = document.getElementById('btn-add-cws-ext');
+let currentStoreContext = null;
+
 if (btnExtensions) {
-  btnExtensions.onclick = () => {
-    window.findraBrowser.navigate('chrome://extensions');
+  btnExtensions.onclick = (e) => {
+    e.stopPropagation();
+    if (shieldPopover) shieldPopover.classList.add('hidden');
+    if (window.findraBrowser && window.findraBrowser.toggleExtensionsPopover) {
+      window.findraBrowser.toggleExtensionsPopover();
+    } else {
+      window.findraBrowser.navigate('findra://extensions');
+    }
   };
+}
+
+document.addEventListener('click', (e) => {
+  if (btnExtensions && !btnExtensions.contains(e.target) && (!btnAddCwsExt || !btnAddCwsExt.contains(e.target))) {
+    if (window.findraBrowser && window.findraBrowser.closeExtensionsPopover) {
+      window.findraBrowser.closeExtensionsPopover();
+    }
+  }
+});
+
+function updateExtensionsBadge(list) {
+  if (!extBadge) return;
+  const activeCount = Array.isArray(list) ? list.filter((e) => e.enabled).length : 0;
+  if (activeCount > 0) {
+    extBadge.textContent = activeCount > 9 ? '9+' : String(activeCount);
+    extBadge.classList.remove('hidden');
+  } else {
+    extBadge.classList.add('hidden');
+  }
+}
+
+function updateStoreInstallPill(info) {
+  currentStoreContext = info;
+  if (!btnAddCwsExt) return;
+  if (info && info.isStorePage) {
+    btnAddCwsExt.classList.remove('hidden');
+    if (info.installed) {
+      btnAddCwsExt.textContent = 'Installed ✓';
+      btnAddCwsExt.classList.add('installed');
+      btnAddCwsExt.disabled = true;
+    } else {
+      btnAddCwsExt.textContent = '+ Add to Findra';
+      btnAddCwsExt.classList.remove('installed');
+      btnAddCwsExt.disabled = false;
+    }
+  } else {
+    btnAddCwsExt.classList.add('hidden');
+  }
+}
+
+if (btnAddCwsExt) {
+  btnAddCwsExt.onclick = async (e) => {
+    e.stopPropagation();
+    if (!currentStoreContext?.url || !window.findraBrowser?.installStoreExtension) return;
+    btnAddCwsExt.disabled = true;
+    btnAddCwsExt.textContent = 'Installing...';
+    try {
+      const res = await window.findraBrowser.installStoreExtension(currentStoreContext.url);
+      if (res && res.ok) {
+        updateExtensionsBadge(res.extensions);
+        updateStoreInstallPill({ ...currentStoreContext, installed: true });
+      } else {
+        btnAddCwsExt.textContent = res?.error ? 'Install Failed' : '+ Add to Findra';
+        btnAddCwsExt.disabled = false;
+        setTimeout(() => updateStoreInstallPill(currentStoreContext), 2500);
+      }
+    } catch (err) {
+      btnAddCwsExt.textContent = '+ Add to Findra';
+      btnAddCwsExt.disabled = false;
+    }
+  };
+}
+
+if (window.findraBrowser) {
+  if (window.findraBrowser.getExtensionsSummary) {
+    window.findraBrowser.getExtensionsSummary().then((summary) => {
+      if (summary) {
+        updateExtensionsBadge(summary.extensions);
+        updateStoreInstallPill(summary.storeContext);
+      }
+    }).catch(() => {});
+  }
+  if (window.findraBrowser.onExtensionsUpdated) {
+    window.findraBrowser.onExtensionsUpdated(updateExtensionsBadge);
+  }
+  if (window.findraBrowser.onExtensionStoreContext) {
+    window.findraBrowser.onExtensionStoreContext(updateStoreInstallPill);
+  }
 }
 
 const btnMedia = document.getElementById('btn-media');
@@ -266,14 +345,19 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------------- OMNIBOX & SUGGESTIONS ----------------
+let isUserEditingOmnibox = false;
+
 omniboxInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();
+    isUserEditingOmnibox = false;
     if (selectedSuggestionIndex >= 0 && currentSuggestions[selectedSuggestionIndex]) {
-      submitNavigation(currentSuggestions[selectedSuggestionIndex]);
+      const chosen = currentSuggestions[selectedSuggestionIndex];
+      submitNavigation(chosen.url || chosen.value || chosen);
     } else {
       submitNavigation(omniboxInput.value);
     }
+    omniboxInput.blur();
     hideSuggestions();
   } else if (e.key === 'ArrowDown') {
     e.preventDefault();
@@ -282,15 +366,17 @@ omniboxInput.addEventListener('keydown', (e) => {
     e.preventDefault();
     moveSuggestionHighlight(-1);
   } else if (e.key === 'Escape') {
+    isUserEditingOmnibox = false;
     hideSuggestions();
   }
 });
 
 let suggestDebounce = null;
 omniboxInput.addEventListener('input', () => {
+  isUserEditingOmnibox = true;
   clearTimeout(suggestDebounce);
   const q = omniboxInput.value.trim();
-  if (!q || q.length < 2 || q.startsWith('http://') || q.startsWith('https://')) {
+  if (!q) {
     hideSuggestions();
     return;
   }
@@ -298,16 +384,28 @@ omniboxInput.addEventListener('input', () => {
   suggestDebounce = setTimeout(async () => {
     try {
       const suggestions = await window.findraBrowser.fetchSuggestions(q);
-      showSuggestions(suggestions);
+      if (omniboxInput.value.trim() === q && document.activeElement === omniboxInput) {
+        showSuggestions(suggestions);
+      }
     } catch (err) {
       hideSuggestions();
     }
-  }, 120);
+  }, 60);
+});
+
+omniboxInput.addEventListener('blur', () => {
+  isUserEditingOmnibox = false;
+  setTimeout(() => {
+    if (document.activeElement !== omniboxInput) {
+      hideSuggestions();
+    }
+  }, 160);
 });
 
 function submitNavigation(val) {
-  const target = val.trim();
+  const target = (val || '').trim();
   if (!target) return;
+  isUserEditingOmnibox = false;
   window.findraBrowser.navigate(target);
 }
 
@@ -317,53 +415,41 @@ function showSuggestions(suggestions) {
     return;
   }
 
-  currentSuggestions = suggestions;
+  currentSuggestions = suggestions.slice(0, 8);
   selectedSuggestionIndex = -1;
-  suggestionsMenu.innerHTML = '';
+  suggestionsMenu.classList.add('hidden');
 
-  suggestions.slice(0, 6).forEach((s, idx) => {
-    const item = document.createElement('div');
-    item.className = 'suggestion-item';
-    item.innerHTML = `
-      <svg viewBox="0 0 24 24" width="13" height="13" stroke="currentColor" stroke-width="2" fill="none"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
-      <span>${escapeHtml(s)}</span>
-    `;
-    item.onclick = () => {
-      omniboxInput.value = s;
-      submitNavigation(s);
-      hideSuggestions();
-    };
-    suggestionsMenu.appendChild(item);
+  const omniboxBox = document.getElementById('omnibox-box') || document.getElementById('omnibox-wrapper');
+  const rect = omniboxBox.getBoundingClientRect();
+  window.findraBrowser.showSuggestionsPopover({
+    items: currentSuggestions,
+    anchor: {
+      left: rect.left,
+      bottom: rect.bottom,
+      width: rect.width
+    }
   });
-
-  suggestionsMenu.classList.remove('hidden');
 }
 
 function hideSuggestions() {
   suggestionsMenu.classList.add('hidden');
   currentSuggestions = [];
   selectedSuggestionIndex = -1;
+  if (window.findraBrowser && window.findraBrowser.hideSuggestionsPopover) {
+    window.findraBrowser.hideSuggestionsPopover();
+  }
 }
 
 function moveSuggestionHighlight(step) {
   if (currentSuggestions.length === 0) return;
   selectedSuggestionIndex = (selectedSuggestionIndex + step + currentSuggestions.length) % currentSuggestions.length;
-
-  const items = suggestionsMenu.querySelectorAll('.suggestion-item');
-  items.forEach((item, idx) => {
-    if (idx === selectedSuggestionIndex) {
-      item.classList.add('active');
-      omniboxInput.value = currentSuggestions[idx];
-    } else {
-      item.classList.remove('active');
-    }
-  });
-}
-
-function escapeHtml(text) {
-  const div = document.createElement('div');
-  div.textContent = text;
-  return div.innerHTML;
+  const chosen = currentSuggestions[selectedSuggestionIndex];
+  if (chosen) {
+    omniboxInput.value = chosen.url || chosen.value || chosen;
+  }
+  if (window.findraBrowser && window.findraBrowser.setSuggestionHighlight) {
+    window.findraBrowser.setSuggestionHighlight(selectedSuggestionIndex);
+  }
 }
 
 // Close suggestions on outside click
@@ -380,8 +466,8 @@ window.findraBrowser.onTabsUpdated(({ tabs, activeTabId, isSidePanelOpen }) => {
 });
 
 window.findraBrowser.onNavigationState(({ url, canGoBack, canGoForward, isLoading }) => {
-  // Only update omnibox if user is not actively typing in it
-  if (document.activeElement !== omniboxInput) {
+  // Only skip updating omnibox while user is actively typing a new query
+  if (!isUserEditingOmnibox) {
     if (url && (url.includes('newtab.html') || (url.startsWith('file://') && url.includes('newtab')))) {
       omniboxInput.value = '';
     } else {

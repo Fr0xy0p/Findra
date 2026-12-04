@@ -29,28 +29,88 @@ import {
   CheckCircle2,
   Lock,
   Settings,
-  ArrowUp,
-  Check,
-  Plus
+  ArrowUp
 } from 'lucide-react';
 
 export type SearchTabType = 'all' | 'tech' | 'sports' | 'news' | 'discussions' | 'docs';
 
-interface TopSite {
-  id: string;
-  name: string;
-  url: string;
-  bgGradient: string;
-  iconType: string;
-}
-
-const DEFAULT_TOP_SITES: TopSite[] = [
-  { id: '1', name: 'DeepSeek', url: 'https://chat.deepseek.com', bgGradient: 'linear-gradient(135deg, #1e3a8a, #0284c7)', iconType: 'deepseek' },
-  { id: '2', name: 'JioHotstar', url: 'https://www.hotstar.com', bgGradient: 'linear-gradient(135deg, #09132b, #1e293b)', iconType: 'hotstar' },
-  { id: '3', name: 'Problems', url: 'https://leetcode.com/problemset', bgGradient: 'linear-gradient(135deg, #262626, #171717)', iconType: 'problems' },
-  { id: '4', name: 'Vercel', url: 'https://vercel.com', bgGradient: '#000000', iconType: 'vercel' },
-  { id: '5', name: 'Online Sh...', url: 'https://www.amazon.com', bgGradient: 'linear-gradient(135deg, #232f3e, #131921)', iconType: 'amazon' }
+const WALLPAPERS = [
+  {
+    title: 'Yosemite Valley',
+    url: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1920&q=80',
+    tint: 'linear-gradient(180deg, #0b1926 0%, #102436 55%, #071018 100%)'
+  },
+  {
+    title: 'Alpine Peaks',
+    url: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1920&q=80',
+    tint: 'linear-gradient(180deg, #0f172a 0%, #1e293b 55%, #090d16 100%)'
+  },
+  {
+    title: 'Northern Aurora',
+    url: 'https://images.unsplash.com/photo-1531366936337-7c912a4589a7?auto=format&fit=crop&w=1920&q=80',
+    tint: 'linear-gradient(180deg, #041b1a 0%, #0b2d2b 55%, #040d10 100%)'
+  },
+  {
+    title: 'Orbital Horizon',
+    url: 'https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1920&q=80',
+    tint: 'linear-gradient(180deg, #060f22 0%, #0f1e3d 55%, #040812 100%)'
+  },
+  {
+    title: 'Starlit Ridge',
+    url: 'https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=1920&q=80',
+    tint: 'linear-gradient(180deg, #0c0f24 0%, #171d3c 55%, #060812 100%)'
+  },
+  {
+    title: 'Ocean Twilight',
+    url: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1920&q=80',
+    tint: 'linear-gradient(180deg, #0b1f2c 0%, #153545 55%, #071118 100%)'
+  },
+  {
+    title: 'Emerald Mist',
+    url: 'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=1920&q=80',
+    tint: 'linear-gradient(180deg, #091914 0%, #122d24 55%, #050d0a 100%)'
+  },
+  {
+    title: 'Amber Dusk',
+    url: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1920&q=80',
+    tint: 'linear-gradient(180deg, #1b0c1c 0%, #2d1424 55%, #0d060c 100%)'
+  },
+  {
+    title: 'Deep Milky Way',
+    url: 'https://images.unsplash.com/photo-1444703686981-a3abbc4d4fe3?auto=format&fit=crop&w=1920&q=80',
+    tint: 'linear-gradient(180deg, #090616 0%, #150e2e 55%, #05030b 100%)'
+  },
+  {
+    title: 'City Lights',
+    url: 'https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?auto=format&fit=crop&w=1920&q=80',
+    tint: 'linear-gradient(180deg, #101222 0%, #1b1e38 55%, #080912 100%)'
+  },
+  {
+    title: 'Dolomites Lake',
+    url: 'https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1920&q=80',
+    tint: 'linear-gradient(180deg, #0a181e 0%, #142c36 55%, #050c10 100%)'
+  },
+  {
+    title: 'Waterfall Valley',
+    url: 'https://images.unsplash.com/photo-1433086966358-54859d0ed716?auto=format&fit=crop&w=1920&q=80',
+    tint: 'linear-gradient(180deg, #091716 0%, #122a27 55%, #050c0b 100%)'
+  }
 ];
+
+function pickInitialWallpaperIndex(): number {
+  if (typeof window === 'undefined') return 0;
+  let lastIdx = -1;
+  try {
+    const saved = window.localStorage.getItem('findra_last_wallpaper_idx');
+    if (saved !== null) lastIdx = parseInt(saved, 10);
+  } catch {}
+  const candidates = WALLPAPERS.map((_, i) => i).filter((i) => i !== lastIdx);
+  const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+  try {
+    window.localStorage.setItem('findra_last_wallpaper_idx', String(chosen));
+  } catch {}
+  return chosen;
+}
 
 const getInitialUrlState = () => {
   if (typeof window === 'undefined') return { q: '', page: 1, tab: 'all' as SearchTabType };
@@ -75,11 +135,21 @@ export const App: React.FC = () => {
   const [isCrawlModalOpen, setIsCrawlModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<SearchTabType>(initialUrlState.tab);
   const [homeInput, setHomeInput] = useState('');
-  const [vpnActivated, setVpnActivated] = useState(false);
-  const [isAddSiteOpen, setIsAddSiteOpen] = useState(false);
-  const [newSiteName, setNewSiteName] = useState('');
-  const [newSiteUrl, setNewSiteUrl] = useState('');
-  const [topSites, setTopSites] = useState<TopSite[]>(DEFAULT_TOP_SITES);
+  const [wallpaperIdx, setWallpaperIdx] = useState<number>(() => pickInitialWallpaperIndex());
+  const [wallpaperLoaded, setWallpaperLoaded] = useState(false);
+
+  const activeWallpaper = WALLPAPERS[wallpaperIdx] || WALLPAPERS[0];
+
+  const handleNextWallpaper = () => {
+    setWallpaperLoaded(false);
+    setWallpaperIdx((prev) => {
+      const next = (prev + 1) % WALLPAPERS.length;
+      try {
+        window.localStorage.setItem('findra_last_wallpaper_idx', String(next));
+      } catch {}
+      return next;
+    });
+  };
 
   const handleHomeSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,72 +160,6 @@ export const App: React.FC = () => {
   const handleHomeAiSearch = () => {
     if (homeInput.trim()) {
       executeSearch(homeInput.trim() + ' --ai', 1);
-    }
-  };
-
-  const handleAddTopSite = () => {
-    const name = newSiteName.trim();
-    let url = newSiteUrl.trim();
-    if (!name || !url) return;
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      url = 'https://' + url;
-    }
-    const newSite: TopSite = {
-      id: Date.now().toString(),
-      name,
-      url,
-      bgGradient: 'linear-gradient(135deg, #1e293b, #0f172a)',
-      iconType: 'custom'
-    };
-    setTopSites((prev) => [...prev, newSite]);
-    setNewSiteName('');
-    setNewSiteUrl('');
-    setIsAddSiteOpen(false);
-  };
-
-  const renderSiteIcon = (type: string) => {
-    switch (type) {
-      case 'deepseek':
-        return (
-          <svg viewBox="0 0 24 24" className="w-7 h-7 fill-white">
-            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 14.93V19a1 1 0 01-2 0v-2.07A6.002 6.002 0 016.07 13H4a1 1 0 010-2h2.07A6.002 6.002 0 0111 6.07V4a1 1 0 012 0v2.07A6.002 6.002 0 0117.93 11H20a1 1 0 010 2h-2.07A6.002 6.002 0 0113 16.93zM12 8a4 4 0 100 8 4 4 0 000-8z" />
-          </svg>
-        );
-      case 'hotstar':
-        return (
-          <svg viewBox="0 0 24 24" className="w-7 h-7">
-            <defs>
-              <linearGradient id="hs-star-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#38bdf8" />
-                <stop offset="50%" stopColor="#ec4899" />
-                <stop offset="100%" stopColor="#f59e0b" />
-              </linearGradient>
-            </defs>
-            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="url(#hs-star-grad)" />
-          </svg>
-        );
-      case 'problems':
-        return (
-          <svg viewBox="0 0 24 24" className="w-6 h-6 stroke-[#f59e0b] stroke-[2.5] fill-none">
-            <polyline points="16 18 22 12 16 6" />
-            <polyline points="8 6 2 12 8 18" />
-          </svg>
-        );
-      case 'vercel':
-        return (
-          <svg viewBox="0 0 24 24" className="w-6 h-6 fill-white">
-            <polygon points="12 4 22 20 2 20" />
-          </svg>
-        );
-      case 'amazon':
-        return (
-          <svg viewBox="0 0 24 24" className="w-7 h-7 fill-none">
-            <path d="M4 15c4.5 3 11.5 3 16 0" stroke="#ff9900" strokeWidth="2.5" strokeLinecap="round" />
-            <path d="M17 16l3-1-1 3" stroke="#ff9900" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        );
-      default:
-        return <Globe className="w-6 h-6 text-sky-400" />;
     }
   };
 
@@ -323,17 +327,28 @@ export const App: React.FC = () => {
             }}
           />
 
-          {/* Cosmic Background Layer 1: Nebula Glow */}
+          {/* Cosmic Background Layer 1: Dynamic Instant Tint */}
           <div
             className="absolute inset-0 pointer-events-none z-[1]"
+            style={{ background: activeWallpaper.tint }}
+          />
+
+          {/* Dynamic Fullscreen Wallpaper Photo */}
+          <img
+            key={activeWallpaper.url}
+            src={activeWallpaper.url}
+            alt=""
+            onLoad={() => setWallpaperLoaded(true)}
+            style={{ filter: 'brightness(1.12) contrast(1.03) saturate(1.06)' }}
+            className={`absolute inset-0 w-full h-full object-cover pointer-events-none z-[4] transition-all duration-700 ${
+              wallpaperLoaded ? 'opacity-100 scale-100' : 'opacity-0 scale-105'
+            }`}
+          />
+          <div
+            className="absolute inset-0 pointer-events-none z-[5]"
             style={{
-              background: `
-                radial-gradient(circle at 18% 30%, rgba(147, 51, 234, 0.22) 0%, transparent 48%),
-                radial-gradient(circle at 82% 25%, rgba(192, 38, 211, 0.20) 0%, transparent 45%),
-                radial-gradient(circle at 50% 65%, rgba(249, 115, 22, 0.28) 0%, transparent 55%),
-                radial-gradient(circle at 50% 90%, rgba(234, 88, 12, 0.35) 0%, transparent 60%),
-                linear-gradient(180deg, #090614 0%, #0e071c 40%, #150927 75%, #0a0412 100%)
-              `
+              background:
+                'linear-gradient(180deg, rgba(8,6,15,0.14) 0%, rgba(8,6,15,0.05) 45%, rgba(8,6,15,0.34) 100%)'
             }}
           />
 
@@ -377,11 +392,6 @@ export const App: React.FC = () => {
             }}
           />
 
-          {/* Background Watermark Text */}
-          <div className="absolute top-[40%] left-1/2 -translate-x-1/2 -translate-y-1/2 text-[100px] sm:text-[130px] font-black tracking-[12px] text-white/[0.045] uppercase pointer-events-none select-none z-[3] whitespace-nowrap">
-            BLACK FRIDAY
-          </div>
-
           {/* Top Header Bar */}
           <header className="relative z-10 flex items-center justify-between w-full max-w-7xl mx-auto">
             <div className="flex items-center space-x-2 text-xs">
@@ -392,6 +402,15 @@ export const App: React.FC = () => {
             </div>
 
             <div className="flex items-center space-x-2.5">
+              <button
+                onClick={handleNextWallpaper}
+                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-200 bg-black/35 hover:bg-white/[0.14] border border-white/15 transition-colors backdrop-blur-md cursor-pointer"
+                title="Switch Wallpaper"
+              >
+                <Compass className="w-3.5 h-3.5 text-sky-400" />
+                <span>{activeWallpaper.title}</span>
+              </button>
+
               <button
                 onClick={() => setIsCrawlModalOpen(true)}
                 className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-[#fb542b] bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 transition-colors backdrop-blur-md cursor-pointer"
@@ -417,57 +436,15 @@ export const App: React.FC = () => {
             </div>
           </header>
 
-          {/* Center Section: Top Sites & Floating Omnisearch Capsule */}
+          {/* Center Section: Floating Omnisearch Capsule */}
           <main className="relative z-10 flex flex-col items-center justify-center w-full max-w-3xl mx-auto my-auto py-6">
-            {/* Top Sites Carousel Row */}
-            <div className="flex flex-col items-center mb-8">
-              <div className="flex items-center justify-center gap-5 sm:gap-6 flex-wrap">
-                {topSites.map((site) => (
-                  <a
-                    key={site.id}
-                    href={site.url}
-                    className="flex flex-col items-center gap-2 group transition-transform duration-200 hover:-translate-y-1"
-                  >
-                    <div
-                      className="w-14 h-14 rounded-2xl flex items-center justify-center border border-white/15 shadow-lg shadow-black/40 group-hover:border-white/30 group-hover:shadow-black/60 transition-all overflow-hidden"
-                      style={{ background: site.bgGradient }}
-                    >
-                      {renderSiteIcon(site.iconType)}
-                    </div>
-                    <span className="text-[11px] font-medium text-slate-200 max-w-[70px] truncate text-center drop-shadow-md">
-                      {site.name}
-                    </span>
-                  </a>
-                ))}
-
-                {/* Add Site Tile */}
-                <button
-                  onClick={() => setIsAddSiteOpen(true)}
-                  className="flex flex-col items-center gap-2 group transition-transform duration-200 hover:-translate-y-1 cursor-pointer"
-                >
-                  <div className="w-14 h-14 rounded-2xl flex items-center justify-center border border-dashed border-white/20 bg-white/[0.04] group-hover:bg-white/[0.08] group-hover:border-white/40 transition-all">
-                    <Plus className="w-5 h-5 text-slate-400 group-hover:text-white" />
-                  </div>
-                  <span className="text-[11px] font-medium text-slate-300">Add site</span>
-                </button>
-              </div>
-
-              {/* Carousel Pagination Dots */}
-              <div className="flex items-center gap-1.5 mt-4">
-                <span className="w-1.5 h-1.5 rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.8)]" />
-                <span className="w-1.5 h-1.5 rounded-full bg-white/30" />
-              </div>
-            </div>
-
             {/* Brave Omnisearch Capsule */}
             <form
               onSubmit={handleHomeSearch}
               className="w-full max-w-2xl h-14 rounded-full bg-[#14131c]/85 backdrop-blur-2xl border border-white/15 shadow-[0_12px_36px_rgba(0,0,0,0.5)] focus-within:border-[#fb542b]/70 focus-within:ring-4 focus-within:ring-[#fb542b]/20 flex items-center px-4 gap-3 transition-all duration-200"
             >
-              <div className="text-[#fb542b] flex-shrink-0">
-                <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24">
-                  <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z" />
-                </svg>
+              <div className="flex-shrink-0">
+                <img src="/findra-logo.png" alt="Findra" className="w-6 h-6 rounded-md object-contain" />
               </div>
 
               <input
@@ -507,144 +484,6 @@ export const App: React.FC = () => {
               </div>
             </form>
           </main>
-
-          {/* Bottom Widgets Row */}
-          <footer className="relative z-10 flex flex-col md:flex-row items-center md:items-end justify-between gap-6 w-full max-w-7xl mx-auto pt-4">
-            {/* Bottom Left: Featured Offer & Privacy Stats */}
-            <div className="flex flex-col sm:flex-row items-center sm:items-end gap-5">
-              {/* Proton Mail Promo Card */}
-              <div className="w-48 p-3.5 rounded-2xl bg-[#161320]/85 backdrop-blur-xl border border-purple-500/30 shadow-[0_8px_24px_rgba(0,0,0,0.4)] flex flex-col gap-1.5 hover:border-purple-500/50 transition-all">
-                <div className="text-xl font-extrabold text-white tracking-tight">-60%</div>
-                <div className="flex items-center space-x-1.5 text-xs font-bold text-slate-100">
-                  <svg className="w-3.5 h-3.5 fill-[#6d4aff]" viewBox="0 0 24 24">
-                    <path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z" />
-                  </svg>
-                  <span>Proton Mail</span>
-                </div>
-                <div className="text-[11px] text-slate-400 leading-tight">Email that protects your privacy</div>
-                <a
-                  href="https://proton.me/mail"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-1 px-3 py-1 rounded-full bg-slate-100 hover:bg-white text-slate-900 text-[10.5px] font-bold text-center transition-colors"
-                >
-                  View Offers
-                </a>
-              </div>
-
-              {/* Brave Privacy Stats Widget */}
-              <div className="flex flex-col gap-1.5">
-                <div className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">STATS</div>
-                <div className="flex items-baseline gap-6 text-left">
-                  <div>
-                    <div className="text-lg font-bold text-white tracking-tight">110,148</div>
-                    <div className="text-[11px] text-slate-400">Trackers & ads blocked</div>
-                  </div>
-                  <div>
-                    <div className="text-lg font-bold text-white tracking-tight">1,001.1 MB</div>
-                    <div className="text-[11px] text-slate-400">Bandwidth saved</div>
-                  </div>
-                  <div>
-                    <div className="text-lg font-bold text-white tracking-tight">1.6 Hours</div>
-                    <div className="text-[11px] text-slate-400">Time saved</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Bottom Right: Findra VPN Protection Card */}
-            <div className="flex items-center rounded-2xl bg-[#14121c]/85 backdrop-blur-xl border border-white/15 shadow-[0_12px_32px_rgba(0,0,0,0.5)] overflow-hidden">
-              {/* Left Vertical Icon Dock */}
-              <div className="flex flex-col items-center gap-3.5 p-3.5 border-r border-white/10 bg-black/20 text-slate-400">
-                <svg className="w-3.5 h-3.5 fill-current hover:text-[#fb542b] cursor-pointer transition-colors" viewBox="0 0 24 24">
-                  <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z" />
-                </svg>
-                <svg className="w-3.5 h-3.5 fill-current hover:text-[#fb542b] cursor-pointer transition-colors" viewBox="0 0 24 24">
-                  <polygon points="12 2 22 20 2 20" />
-                </svg>
-                <svg className="w-3.5 h-3.5 stroke-current stroke-2 fill-none hover:text-[#fb542b] cursor-pointer transition-colors" viewBox="0 0 24 24">
-                  <path d="M23 7l-7 5 7 5V7z" /><rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
-                </svg>
-              </div>
-
-              {/* Card Content */}
-              <div className="p-4 flex items-center gap-6">
-                <div className="flex flex-col gap-1.5 text-left">
-                  <div className="flex items-center space-x-1.5">
-                    <span className="text-xs font-black tracking-wide text-[#fb542b] uppercase">FINDRA VPN</span>
-                    <span className="text-[10px] text-slate-500">Powered by Guardian</span>
-                  </div>
-                  <div className="flex flex-col gap-1 text-[11px] text-slate-300">
-                    <div className="flex items-center space-x-1.5">
-                      <Check className="w-3.5 h-3.5 text-emerald-400 stroke-[2.5]" />
-                      <span>Extra privacy & security online</span>
-                    </div>
-                    <div className="flex items-center space-x-1.5">
-                      <Check className="w-3.5 h-3.5 text-emerald-400 stroke-[2.5]" />
-                      <span>Hide your IP & change your location</span>
-                    </div>
-                    <div className="flex items-center space-x-1.5">
-                      <Check className="w-3.5 h-3.5 text-emerald-400 stroke-[2.5]" />
-                      <span>Protect every app on your device</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-col items-center gap-1.5">
-                  <button
-                    onClick={() => setVpnActivated(!vpnActivated)}
-                    className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                      vpnActivated
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-[#1e1b2e] hover:bg-[#2a2540] border border-white/20 text-white'
-                    }`}
-                  >
-                    {vpnActivated ? 'Active ✓' : 'Start free trial'}
-                  </button>
-                  <span className="text-[10px] text-slate-500 underline cursor-pointer hover:text-slate-400">
-                    Already purchased?
-                  </span>
-                </div>
-              </div>
-            </div>
-          </footer>
-
-          {/* Add Shortcut Modal */}
-          {isAddSiteOpen && (
-            <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-              <div className="w-full max-w-sm rounded-2xl bg-[#181724] border border-white/15 p-5 shadow-2xl flex flex-col gap-4 text-left">
-                <h3 className="text-base font-bold text-white">Add Top Site Shortcut</h3>
-                <input
-                  type="text"
-                  placeholder="Site Name (e.g. GitHub)"
-                  value={newSiteName}
-                  onChange={(e) => setNewSiteName(e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg bg-[#111019] border border-slate-700 text-white text-xs outline-none focus:border-[#fb542b]"
-                />
-                <input
-                  type="url"
-                  placeholder="https://..."
-                  value={newSiteUrl}
-                  onChange={(e) => setNewSiteUrl(e.target.value)}
-                  className="w-full h-10 px-3 rounded-lg bg-[#111019] border border-slate-700 text-white text-xs outline-none focus:border-[#fb542b]"
-                />
-                <div className="flex items-center justify-end space-x-2.5 mt-1">
-                  <button
-                    onClick={() => setIsAddSiteOpen(false)}
-                    className="px-3.5 py-1.5 rounded-lg border border-slate-700 text-xs font-semibold text-slate-400 hover:text-white cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleAddTopSite}
-                    className="px-4 py-1.5 rounded-lg bg-[#fb542b] hover:bg-[#ff6a3d] text-white text-xs font-bold cursor-pointer"
-                  >
-                    Add Shortcut
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
       ) : (
         /* ----------------- BRAVE SEARCH RESULTS VIEW ----------------- */

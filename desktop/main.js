@@ -1,10 +1,11 @@
-const { app, BrowserWindow, WebContentsView, Menu, ipcMain, session } = require('electron');
+const { app, BrowserWindow, WebContentsView, Menu, ipcMain, session, dialog } = require('electron');
 const path = require('path');
 const http = require('http');
 const fs = require('fs');
 const { spawn } = require('child_process');
 const { FilterSet, Engine } = require('adblock-rs');
 const { FindraAIEngine } = require('./ai-engine');
+const { FindraExtensionManager, parseChromeWebStoreId } = require('./extension-manager');
 
 let aiEngine = null;
 function getAIEngine() {
@@ -107,6 +108,250 @@ function setupSessionPersistenceAndAuth() {
 let mainWindow = null;
 let sidePanelView = null;
 let isSidePanelOpen = false;
+let extensionsPopoverView = null;
+let isExtensionsPopoverOpen = false;
+let suggestionsPopoverView = null;
+let isSuggestionsPopoverOpen = false;
+let suggestionsPopoverReady = false;
+let pendingSuggestionsPayload = null;
+let extensionPopupWindow = null;
+let extensionManager = null;
+
+// ---------------- BROWSING HISTORY & AUTOCOMPLETE STORE ----------------
+const MAX_HISTORY_ENTRIES = 2000;
+let browsingHistory = [];
+let historyLoaded = false;
+let historySaveTimer = null;
+
+function getHistoryFilePath() {
+  return path.join(app.getPath('userData'), 'findra-history.json');
+}
+
+function loadHistory() {
+  if (historyLoaded) return browsingHistory;
+  historyLoaded = true;
+  try {
+    const filePath = getHistoryFilePath();
+    if (fs.existsSync(filePath)) {
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      if (Array.isArray(parsed)) {
+        browsingHistory = parsed.filter((e) => e && typeof e.url === 'string');
+      }
+    }
+  } catch (e) {
+    browsingHistory = [];
+  }
+  return browsingHistory;
+}
+
+function saveHistory() {
+  clearTimeout(historySaveTimer);
+  historySaveTimer = setTimeout(() => {
+    try {
+      fs.writeFile(getHistoryFilePath(), JSON.stringify(browsingHistory), 'utf8', () => {});
+    } catch (e) {}
+  }, 300);
+}
+
+function shouldRecordHistoryUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  return rawUrl.startsWith('http://') || rawUrl.startsWith('https://');
+}
+
+function extractSearchQueryFromUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.pathname === '/search' || parsed.pathname.endsWith('/search')) {
+      const q = (parsed.searchParams.get('q') || '').trim();
+      if (q) return q;
+    }
+  } catch (e) {}
+  return '';
+}
+
+function recordHistoryVisit(rawUrl, rawTitle = '') {
+  if (!shouldRecordHistoryUrl(rawUrl)) return;
+  loadHistory();
+
+  let cleanUrl = rawUrl.trim();
+  let hostFallback = cleanUrl;
+  try {
+    const parsed = new URL(cleanUrl);
+    hostFallback = parsed.hostname.replace(/^www\./, '');
+  } catch (e) {}
+
+  const searchQuery = extractSearchQueryFromUrl(cleanUrl);
+  const entryType = searchQuery ? 'search' : 'site';
+  const cleanTitle = (rawTitle || '').trim();
+  const displayTitle = searchQuery || (cleanTitle && cleanTitle !== 'Untitled' ? cleanTitle : hostFallback);
+
+  const existingIdx = browsingHistory.findIndex((item) => item.url === cleanUrl);
+  const now = Date.now();
+  if (existingIdx >= 0) {
+    const existing = browsingHistory[existingIdx];
+    existing.visitCount = (existing.visitCount || 1) + 1;
+    existing.lastVisited = now;
+    if (displayTitle && displayTitle !== hostFallback) {
+      existing.title = displayTitle;
+    } else if (!existing.title) {
+      existing.title = displayTitle;
+    }
+    if (searchQuery) {
+      existing.query = searchQuery;
+      existing.type = 'search';
+    }
+    browsingHistory.splice(existingIdx, 1);
+    browsingHistory.unshift(existing);
+  } else {
+    browsingHistory.unshift({
+      url: cleanUrl,
+      title: displayTitle,
+      query: searchQuery || undefined,
+      type: entryType,
+      visitCount: 1,
+      lastVisited: now
+    });
+  }
+
+  if (browsingHistory.length > MAX_HISTORY_ENTRIES) {
+    browsingHistory.length = MAX_HISTORY_ENTRIES;
+  }
+  saveHistory();
+}
+
+function updateHistoryTitle(rawUrl, rawTitle) {
+  if (!shouldRecordHistoryUrl(rawUrl) || !rawTitle) return;
+  const cleanTitle = rawTitle.trim();
+  if (!cleanTitle || cleanTitle === 'Untitled') return;
+  loadHistory();
+  const entry = browsingHistory.find((item) => item.url === rawUrl);
+  if (entry && entry.type !== 'search') {
+    entry.title = cleanTitle;
+    saveHistory();
+  }
+}
+
+function getHistorySuggestions(rawQuery, limit = 6) {
+  loadHistory();
+  const q = (rawQuery || '').trim().toLowerCase();
+  if (!q) return [];
+  const qNoProto = q.replace(/^https?:\/\/(www\.)?/, '');
+
+  const scored = [];
+  for (const entry of browsingHistory) {
+    const urlStr = entry.url || '';
+    const cleanUrl = urlStr.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+    const lowerUrl = cleanUrl.toLowerCase();
+    const lowerTitle = (entry.title || '').toLowerCase();
+    const lowerQuery = (entry.query || '').toLowerCase();
+
+    if (!lowerUrl.includes(qNoProto) && !lowerTitle.includes(q) && !lowerQuery.includes(q)) {
+      continue;
+    }
+
+    let score = 0;
+    if (lowerUrl.startsWith(qNoProto) || lowerQuery.startsWith(q)) score += 120;
+    else if (lowerTitle.startsWith(q)) score += 90;
+    else if (lowerUrl.includes('.' + qNoProto) || lowerTitle.includes(' ' + q)) score += 55;
+    else score += 25;
+
+    const ageHours = Math.max(0, (Date.now() - (entry.lastVisited || 0)) / 3600000);
+    score += Math.max(0, 30 - Math.min(30, ageHours * 0.5));
+    score += Math.min(20, (entry.visitCount || 1) * 2);
+
+    scored.push({
+      score,
+      item: {
+        type: entry.type === 'search' ? 'history-search' : 'history',
+        title: entry.title || cleanUrl,
+        url: urlStr,
+        displayUrl: entry.type === 'search' ? '' : cleanUrl,
+        value: entry.type === 'search' && entry.query ? entry.query : urlStr
+      }
+    });
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, limit).map((s) => s.item);
+}
+
+function closeSuggestionsPopover() {
+  if (!isSuggestionsPopoverOpen) return;
+  isSuggestionsPopoverOpen = false;
+  pendingSuggestionsPayload = null;
+  if (suggestionsPopoverView && !suggestionsPopoverView.isDestroyed?.()) {
+    try {
+      suggestionsPopoverView.setVisible(false);
+      suggestionsPopoverView.setBounds({ x: -9999, y: -9999, width: 0, height: 0 });
+      if (isWindowAlive(mainWindow) && mainWindow.contentView) {
+        mainWindow.contentView.removeChildView(suggestionsPopoverView);
+      }
+    } catch (e) {}
+  }
+}
+
+function showSuggestionsPopover(payload) {
+  if (!isWindowAlive(mainWindow) || isHtmlFullScreen) return;
+  const items = Array.isArray(payload?.items) ? payload.items : [];
+  const anchor = payload?.anchor;
+  if (items.length === 0 || !anchor) {
+    closeSuggestionsPopover();
+    return;
+  }
+
+  let bounds;
+  try {
+    bounds = mainWindow.getContentBounds();
+  } catch (e) {
+    return;
+  }
+
+  const rowHeight = 42;
+  const height = Math.min(items.length * rowHeight + 14, Math.max(bounds.height - 96, 120));
+  const width = Math.max(280, Math.min(Math.round(anchor.width), bounds.width - 24));
+  const x = Math.max(8, Math.min(Math.round(anchor.left), bounds.width - width - 8));
+  const y = Math.max(TOOLBAR_HEIGHT - 2, Math.round(anchor.bottom + 4));
+
+  pendingSuggestionsPayload = { items, activeIndex: -1 };
+  isSuggestionsPopoverOpen = true;
+
+  try {
+    if (!suggestionsPopoverView || suggestionsPopoverView.isDestroyed?.() || !suggestionsPopoverView.webContents || suggestionsPopoverView.webContents.isDestroyed()) {
+      suggestionsPopoverReady = false;
+      suggestionsPopoverView = new WebContentsView({
+        webPreferences: {
+          contextIsolation: true,
+          nodeIntegration: false,
+          preload: path.join(__dirname, 'suggestions-preload.js')
+        }
+      });
+      try {
+        suggestionsPopoverView.setBackgroundColor('#181920');
+        suggestionsPopoverView.setBorderRadius(12);
+      } catch (e) {}
+      mainWindow.contentView.addChildView(suggestionsPopoverView);
+      suggestionsPopoverView.webContents.loadFile(path.join(__dirname, 'ui', 'suggestions-popover.html'));
+      suggestionsPopoverView.webContents.once('did-finish-load', () => {
+        suggestionsPopoverReady = true;
+        if (isSuggestionsPopoverOpen && pendingSuggestionsPayload) {
+          try {
+            suggestionsPopoverView.webContents.send('suggestions:data', pendingSuggestionsPayload);
+          } catch (e) {}
+        }
+      });
+    } else {
+      mainWindow.contentView.addChildView(suggestionsPopoverView);
+      if (suggestionsPopoverReady) {
+        suggestionsPopoverView.webContents.send('suggestions:data', pendingSuggestionsPayload);
+      }
+    }
+
+    suggestionsPopoverView.setBounds({ x, y, width, height });
+    suggestionsPopoverView.setVisible(true);
+  } catch (e) {
+    isSuggestionsPopoverOpen = false;
+  }
+}
 
 // HTML5 Fullscreen state (YouTube video fullscreen, etc.)
 let isHtmlFullScreen = false;
@@ -131,7 +376,7 @@ let activeTabId = null;
 let nextTabId = 1;
 
 // Toolbar height: Tab Bar (38px) + Navigation Toolbar (40px) + Bookmarks Bar (32px) = 110px
-const TOOLBAR_HEIGHT = 110;
+const TOOLBAR_HEIGHT = 78;
 const SIDE_PANEL_WIDTH = 440;
 
 const DEFAULT_CLOUD_URL = 'https://findra-q4pt.onrender.com';
@@ -200,6 +445,191 @@ let userConfig = {};
 let findraBaseUrl = DEFAULT_CLOUD_URL;
 
 // Initialize Findra endpoint directly from Cloud URL (no localhost required!)
+function getExtensionsHtmlUrl() {
+  const url = `file://${path.join(__dirname, 'ui', 'extensions.html')}`;
+  return url;
+}
+
+function getExtensionManager() {
+  if (!extensionManager) {
+    extensionManager = new FindraExtensionManager({
+      app,
+      getSession: getMainSession,
+      userConfig,
+      saveConfig,
+      chromeVersion: CHROME_VERSION,
+      cleanUA: getCleanChromeUA(),
+      onChange: (list) => {
+        broadcastExtensionsState(list);
+      }
+    });
+  }
+  return extensionManager;
+}
+
+function getExtensionsStoreContextForActiveTab() {
+  const activeTab = tabs.get(activeTabId);
+  if (!isTabAlive(activeTab)) {
+    return { isStorePage: false, cwsId: null, url: '', title: '', installed: false };
+  }
+  const url = activeTab.url || '';
+  const cwsId = parseChromeWebStoreId(url);
+  if (!cwsId) {
+    return { isStorePage: false, cwsId: null, url, title: activeTab.title || '', installed: false };
+  }
+  const installed = getExtensionManager()
+    .listExtensions()
+    .some((ext) => ext.cwsId === cwsId);
+  return {
+    isStorePage: true,
+    cwsId,
+    url,
+    title: (activeTab.title || 'Chrome Extension').replace(/\s*-\s*Chrome Web Store$/i, '').trim(),
+    installed
+  };
+}
+
+function broadcastExtensionsState(list = null) {
+  const extensions = list || getExtensionManager().listExtensions();
+  const storeCtx = getExtensionsStoreContextForActiveTab();
+  if (isWindowAlive(mainWindow)) {
+    try {
+      mainWindow.webContents.send('extensions:updated', extensions);
+      mainWindow.webContents.send('extensions:store-context', storeCtx);
+    } catch (e) {}
+  }
+  if (extensionsPopoverView && !extensionsPopoverView.isDestroyed?.() && extensionsPopoverView.webContents && !extensionsPopoverView.webContents.isDestroyed()) {
+    try {
+      extensionsPopoverView.webContents.send('extensions:updated', extensions);
+      extensionsPopoverView.webContents.send('extensions:store-context', storeCtx);
+    } catch (e) {}
+  }
+  for (const [, tab] of tabs.entries()) {
+    if (!isTabAlive(tab)) continue;
+    if ((tab.url || '').endsWith('/ui/extensions.html')) {
+      try {
+        tab.view.webContents.send('extensions:updated', extensions);
+      } catch (e) {}
+    }
+  }
+}
+
+function getBoundsForExtensionsPopover() {
+  if (!isWindowAlive(mainWindow)) return { x: -9999, y: -9999, width: 0, height: 0 };
+  let bounds;
+  try {
+    bounds = mainWindow.getContentBounds();
+  } catch (e) {
+    return { x: -9999, y: -9999, width: 0, height: 0 };
+  }
+  const width = Math.min(368, Math.max(bounds.width - 24, 280));
+  const height = Math.min(480, Math.max(bounds.height - 96, 260));
+  const x = Math.max(bounds.width - width - 16, 8);
+  const y = 76;
+  return { x, y, width, height };
+}
+
+function closeExtensionsPopover() {
+  if (!isExtensionsPopoverOpen) return;
+  isExtensionsPopoverOpen = false;
+  if (extensionsPopoverView && !extensionsPopoverView.isDestroyed?.()) {
+    try {
+      extensionsPopoverView.setVisible(false);
+      extensionsPopoverView.setBounds({ x: -9999, y: -9999, width: 0, height: 0 });
+      if (isWindowAlive(mainWindow) && mainWindow.contentView) {
+        mainWindow.contentView.removeChildView(extensionsPopoverView);
+      }
+    } catch (e) {}
+  }
+}
+
+function toggleExtensionsPopover() {
+  if (!isWindowAlive(mainWindow)) return;
+  if (isExtensionsPopoverOpen) {
+    closeExtensionsPopover();
+    return;
+  }
+
+  isExtensionsPopoverOpen = true;
+  try {
+    if (!extensionsPopoverView || extensionsPopoverView.isDestroyed?.() || !extensionsPopoverView.webContents || extensionsPopoverView.webContents.isDestroyed()) {
+      extensionsPopoverView = new WebContentsView({
+        webPreferences: {
+          contextIsolation: true,
+          nodeIntegration: false,
+          preload: path.join(__dirname, 'ext-preload.js')
+        }
+      });
+      try {
+        extensionsPopoverView.setBackgroundColor('#14141d');
+        extensionsPopoverView.setBorderRadius(14);
+      } catch (e) {}
+      mainWindow.contentView.addChildView(extensionsPopoverView);
+      extensionsPopoverView.webContents.loadFile(path.join(__dirname, 'ui', 'extensions-popover.html'));
+      extensionsPopoverView.webContents.once('did-finish-load', () => {
+        broadcastExtensionsState();
+      });
+    } else {
+      mainWindow.contentView.addChildView(extensionsPopoverView);
+      broadcastExtensionsState();
+    }
+    extensionsPopoverView.setBounds(getBoundsForExtensionsPopover());
+    extensionsPopoverView.setVisible(true);
+  } catch (e) {
+    isExtensionsPopoverOpen = false;
+  }
+}
+
+function openExtensionPopupWindow(popupUrl) {
+  if (!popupUrl || !popupUrl.startsWith('chrome-extension://') || !isWindowAlive(mainWindow)) return;
+  closeExtensionsPopover();
+
+  if (extensionPopupWindow && !extensionPopupWindow.isDestroyed()) {
+    try { extensionPopupWindow.close(); } catch (e) {}
+  }
+
+  const parentBounds = mainWindow.getBounds();
+  const winW = 390;
+  const winH = 540;
+  const x = Math.round(parentBounds.x + parentBounds.width - winW - 24);
+  const y = Math.round(parentBounds.y + 84);
+
+  extensionPopupWindow = new BrowserWindow({
+    width: winW,
+    height: winH,
+    x,
+    y,
+    parent: mainWindow,
+    frame: false,
+    resizable: true,
+    backgroundColor: '#14141d',
+    webPreferences: {
+      partition: 'persist:findra-main',
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+
+  extensionPopupWindow.loadURL(popupUrl);
+  extensionPopupWindow.on('blur', () => {
+    if (extensionPopupWindow && !extensionPopupWindow.isDestroyed()) {
+      try { extensionPopupWindow.close(); } catch (e) {}
+    }
+  });
+  extensionPopupWindow.on('closed', () => {
+    extensionPopupWindow = null;
+  });
+}
+
+function isTrustedExtensionsCaller(event) {
+  const wc = event.sender;
+  if (!wc || wc.isDestroyed?.()) return false;
+  if (isWindowAlive(mainWindow) && wc === mainWindow.webContents) return true;
+  if (extensionsPopoverView && !extensionsPopoverView.isDestroyed?.() && wc === extensionsPopoverView.webContents) return true;
+  const senderUrl = event.senderFrame?.url || wc.getURL() || '';
+  return senderUrl.startsWith('file://') && senderUrl.endsWith('/ui/extensions.html');
+}
+
 function initFindraEndpoint() {
   userConfig = loadConfig();
   if (userConfig.cloudUrl && typeof userConfig.cloudUrl === 'string' && userConfig.cloudUrl.trim()) {
@@ -283,6 +713,22 @@ function updateLayout() {
     } catch (e) {}
   }
 
+  // Resize extensions popover if open
+  if (extensionsPopoverView && !extensionsPopoverView.isDestroyed?.() && extensionsPopoverView.webContents && !extensionsPopoverView.webContents.isDestroyed()) {
+    try {
+      if (isExtensionsPopoverOpen && !isHtmlFullScreen) {
+        extensionsPopoverView.setBounds(getBoundsForExtensionsPopover());
+        extensionsPopoverView.setVisible(true);
+      } else {
+        extensionsPopoverView.setVisible(false);
+        extensionsPopoverView.setBounds({ x: -9999, y: -9999, width: 0, height: 0 });
+      }
+    } catch (e) {}
+  }
+
+  // Hide suggestions popover on layout change
+  closeSuggestionsPopover();
+
   // Keep renderer in sync with window fullscreen state
   try {
     mainWindow.webContents.send('window:fullscreen-changed', mainWindow.isFullScreen());
@@ -330,12 +776,22 @@ function broadcastTabState() {
 
     try {
       if (isWindowAlive(mainWindow)) {
+        let displayUrl = activeTab.url || '';
+        if (displayUrl.startsWith('file://') && displayUrl.endsWith('/ui/extensions.html')) {
+          displayUrl = 'findra://extensions';
+        }
         mainWindow.webContents.send('navigation:state', {
-          url: activeTab.url || '',
+          url: displayUrl,
           title: activeTab.title || 'Untitled',
           canGoBack: canBack,
           canGoForward: canFwd,
           isLoading: Boolean(activeTab.isLoading)
+        });
+        mainWindow.webContents.send('extensions:store-context', getExtensionsStoreContextForActiveTab());
+        mainWindow.webContents.send('shield:stats', {
+          totalBlocked: activeTab.blockedCount || 0,
+          sessionTotalBlocked: totalBlockedAds,
+          enabled: isShieldEnabled
         });
       }
     } catch (e) {}
@@ -345,7 +801,10 @@ function broadcastTabState() {
 function createTab(initialUrl = null) {
   if (!isWindowAlive(mainWindow)) return null;
 
-  const urlToLoad = initialUrl || getNewTabUrl();
+  let urlToLoad = initialUrl || getNewTabUrl();
+  if (urlToLoad === 'chrome://extensions' || urlToLoad === 'findra://extensions') {
+    urlToLoad = getExtensionsHtmlUrl();
+  }
   const id = `tab-${nextTabId++}`;
 
   const view = new WebContentsView({
@@ -374,12 +833,30 @@ function createTab(initialUrl = null) {
     url: urlToLoad,
     favicon: null,
     isLoading: true,
-    isAudioPlaying: false
+    isAudioPlaying: false,
+    blockedCount: 0
   };
 
   tabs.set(id, tab);
 
   const wc = view.webContents;
+
+  // Reset per-tab blocked counter when a new top-level document navigation starts
+  wc.on('did-start-navigation', (_e, _navUrl, isInPlace, isMainFrame) => {
+    if (!isTabAlive(tab) || !isWindowAlive(mainWindow)) return;
+    if (isMainFrame && !isInPlace) {
+      tab.blockedCount = 0;
+      if (id === activeTabId) {
+        try {
+          mainWindow.webContents.send('shield:stats', {
+            totalBlocked: 0,
+            sessionTotalBlocked: totalBlockedAds,
+            enabled: isShieldEnabled
+          });
+        } catch (e) {}
+      }
+    }
+  });
 
   // Hook tab webContents events safely
   wc.on('did-start-loading', () => {
@@ -401,18 +878,28 @@ function createTab(initialUrl = null) {
   wc.on('did-navigate', (_e, navUrl) => {
     if (!isTabAlive(tab) || !isWindowAlive(mainWindow)) return;
     tab.url = navUrl;
+    recordHistoryVisit(navUrl, tab.title);
     broadcastTabState();
+    broadcastExtensionsState();
   });
 
   wc.on('did-navigate-in-page', (_e, navUrl) => {
     if (!isTabAlive(tab) || !isWindowAlive(mainWindow)) return;
     tab.url = navUrl;
+    recordHistoryVisit(navUrl, tab.title);
     broadcastTabState();
+    broadcastExtensionsState();
+  });
+
+  wc.on('focus', () => {
+    closeExtensionsPopover();
+    closeSuggestionsPopover();
   });
 
   wc.on('page-title-updated', (_e, title) => {
     if (!isTabAlive(tab) || !isWindowAlive(mainWindow)) return;
     tab.title = title || 'Untitled';
+    updateHistoryTitle(tab.url, tab.title);
     broadcastTabState();
   });
 
@@ -523,6 +1010,8 @@ function switchTab(id) {
     setHtmlFullScreen(false);
   }
 
+  closeExtensionsPopover();
+  closeSuggestionsPopover();
   activeTabId = id;
   const activeTab = tabs.get(id);
   if (!isTabAlive(activeTab)) return;
@@ -589,18 +1078,27 @@ function navigateActiveTab(input) {
 
   if (target === 'findra://newtab' || target === 'about:blank' || target === 'newtab' || target === 'home') {
     target = getNewTabUrl();
+  } else if (target === 'chrome://extensions' || target === 'findra://extensions') {
+    target = getExtensionsHtmlUrl();
   } else if (target.startsWith('http://') || target.startsWith('https://') || target.startsWith('file://')) {
     // Valid absolute URL
   } else if (target.includes('.') && !target.includes(' ')) {
     target = 'https://' + target;
   } else {
     // Execute query in Findra
-    target = `${findraBaseUrl}/search?q=${encodeURIComponent(target)}`;
+    const rawQuery = target;
+    target = `${findraBaseUrl}/search?q=${encodeURIComponent(rawQuery)}`;
+    recordHistoryVisit(target, rawQuery);
   }
 
+  closeSuggestionsPopover();
   activeTab.url = target;
+  broadcastTabState();
   try {
     activeTab.view.webContents.loadURL(target);
+    if (!target.includes('newtab.html')) {
+      activeTab.view.webContents.focus();
+    }
   } catch (e) {}
 }
 
@@ -623,6 +1121,8 @@ function toggleSidePanel() {
       } else {
         mainWindow.contentView.addChildView(sidePanelView);
       }
+    } else if (sidePanelView && !sidePanelView.isDestroyed?.()) {
+      mainWindow.contentView.removeChildView(sidePanelView);
     }
   } catch (e) {}
 
@@ -1063,17 +1563,66 @@ function setupIpcHandlers() {
     return isWindowAlive(mainWindow) ? mainWindow.isFullScreen() : false;
   });
 
-  // Real-time suggestions from Findra API
+  // Real-time suggestions: local visited history + Findra search API
   ipcMain.handle('browser:fetchSuggestions', async (_e, query) => {
-    if (!query || query.length < 2) return [];
-    try {
-      const res = await fetch(`${findraBaseUrl}/api/suggest?q=${encodeURIComponent(query)}`);
-      if (res.ok) {
-        const data = await res.json();
-        return data.suggestions || [];
-      }
-    } catch (e) {}
-    return [];
+    const cleanQuery = (query || '').trim();
+    if (!cleanQuery) return [];
+
+    const historyMatches = getHistorySuggestions(cleanQuery, 5);
+    let apiSuggestions = [];
+
+    if (cleanQuery.length >= 2 && !cleanQuery.startsWith('http://') && !cleanQuery.startsWith('https://')) {
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 500);
+        const res = await fetch(`${findraBaseUrl}/api/suggest?q=${encodeURIComponent(cleanQuery)}`, {
+          signal: controller.signal
+        });
+        clearTimeout(timeout);
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.suggestions)) {
+            const seenValues = new Set(historyMatches.map((h) => (h.value || '').toLowerCase()));
+            apiSuggestions = data.suggestions
+              .filter((s) => typeof s === 'string' && s.trim() && !seenValues.has(s.trim().toLowerCase()))
+              .slice(0, 5)
+              .map((s) => ({
+                type: 'search',
+                title: s.trim(),
+                url: '',
+                displayUrl: '',
+                value: s.trim()
+              }));
+          }
+        }
+      } catch (e) {}
+    }
+
+    return [...historyMatches, ...apiSuggestions].slice(0, 8);
+  });
+
+  ipcMain.on('suggestions:show', (_e, payload) => {
+    showSuggestionsPopover(payload);
+  });
+
+  ipcMain.on('suggestions:hide', () => {
+    closeSuggestionsPopover();
+  });
+
+  ipcMain.on('suggestions:highlight', (_e, activeIndex) => {
+    if (suggestionsPopoverView && !suggestionsPopoverView.isDestroyed?.() && suggestionsPopoverView.webContents && !suggestionsPopoverView.webContents.isDestroyed()) {
+      try {
+        suggestionsPopoverView.webContents.send('suggestions:activeIndex', activeIndex);
+      } catch (e) {}
+    }
+  });
+
+  ipcMain.on('suggestions:select', (_e, item) => {
+    closeSuggestionsPopover();
+    const target = item && (item.url || item.value);
+    if (target) {
+      navigateActiveTab(target);
+    }
   });
 
   // Cloud URL configuration
@@ -1101,9 +1650,12 @@ function setupIpcHandlers() {
 
   // Shield (AdBlock) IPC handlers
   ipcMain.handle('shield:getStatus', () => {
+    const activeTab = tabs.get(activeTabId);
+    const tabBlocked = isTabAlive(activeTab) ? (activeTab.blockedCount || 0) : 0;
     return {
       enabled: isShieldEnabled,
-      blockedCount: totalBlockedAds,
+      blockedCount: tabBlocked,
+      sessionTotalBlocked: totalBlockedAds
     };
   });
 
@@ -1124,10 +1676,14 @@ function setupIpcHandlers() {
 
     console.log(`🛡️ [Findra Shield] Native adblock-rust filtering: ${isShieldEnabled ? 'ON' : 'OFF'}`);
 
+    const activeTab = tabs.get(activeTabId);
+    const tabBlocked = isTabAlive(activeTab) ? (activeTab.blockedCount || 0) : 0;
+
     if (isWindowAlive(mainWindow)) {
       try {
         mainWindow.webContents.send('shield:stats', {
-          totalBlocked: totalBlockedAds,
+          totalBlocked: tabBlocked,
+          sessionTotalBlocked: totalBlockedAds,
           enabled: isShieldEnabled,
         });
       } catch (e) {}
@@ -1135,8 +1691,119 @@ function setupIpcHandlers() {
 
     return {
       enabled: isShieldEnabled,
-      blockedCount: totalBlockedAds,
+      blockedCount: tabBlocked,
+      sessionTotalBlocked: totalBlockedAds,
     };
+  });
+
+  // ---------------- EXTENSIONS MANAGER IPC HANDLERS ----------------
+  ipcMain.on('extensions:togglePopover', toggleExtensionsPopover);
+  ipcMain.on('extensions:closePopover', closeExtensionsPopover);
+
+  ipcMain.handle('extensions:getSummary', () => {
+    const list = getExtensionManager().listExtensions();
+    return {
+      extensions: list,
+      storeContext: getExtensionsStoreContextForActiveTab()
+    };
+  });
+
+  ipcMain.handle('extensions:getStoreContext', () => {
+    return getExtensionsStoreContextForActiveTab();
+  });
+
+  ipcMain.handle('extensions:list', (event) => {
+    if (!isTrustedExtensionsCaller(event)) return [];
+    return getExtensionManager().listExtensions();
+  });
+
+  ipcMain.handle('extensions:installFromStoreUrl', async (event, urlOrId) => {
+    const senderUrl = event.senderFrame?.url || event.sender?.getURL?.() || '';
+    const isStoreOrigin =
+      senderUrl.startsWith('https://chromewebstore.google.com/') ||
+      senderUrl.startsWith('https://chrome.google.com/webstore/');
+
+    if (!isTrustedExtensionsCaller(event) && !isStoreOrigin) {
+      return { ok: false, error: 'Unauthorized extension installation caller.' };
+    }
+
+    try {
+      const ext = await getExtensionManager().installFromChromeWebStore(urlOrId);
+      return { ok: true, extension: ext, extensions: getExtensionManager().listExtensions() };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Failed to install Chrome Web Store extension.' };
+    }
+  });
+
+  ipcMain.handle('extensions:loadUnpacked', async (event) => {
+    if (!isTrustedExtensionsCaller(event)) {
+      return { ok: false, error: 'Unauthorized caller.' };
+    }
+    if (!isWindowAlive(mainWindow)) {
+      return { ok: false, error: 'Main window unavailable.' };
+    }
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Select Unpacked Chrome Extension Folder',
+      properties: ['openDirectory']
+    });
+    if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+      return { ok: false, canceled: true };
+    }
+    try {
+      const ext = await getExtensionManager().installUnpacked(result.filePaths[0]);
+      return { ok: true, extension: ext, extensions: getExtensionManager().listExtensions() };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Failed to load unpacked extension.' };
+    }
+  });
+
+  ipcMain.handle('extensions:toggle', async (event, { id, enabled }) => {
+    if (!isTrustedExtensionsCaller(event)) {
+      return { ok: false, error: 'Unauthorized caller.' };
+    }
+    try {
+      const extensions = await getExtensionManager().toggleExtension(id, enabled);
+      return { ok: true, extensions };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Could not update extension state.' };
+    }
+  });
+
+  ipcMain.handle('extensions:remove', async (event, id) => {
+    if (!isTrustedExtensionsCaller(event)) {
+      return { ok: false, error: 'Unauthorized caller.' };
+    }
+    try {
+      const extensions = await getExtensionManager().removeExtension(id);
+      return { ok: true, extensions };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Could not remove extension.' };
+    }
+  });
+
+  ipcMain.on('extensions:openPopup', (event, popupUrl) => {
+    if (!isTrustedExtensionsCaller(event)) return;
+    openExtensionPopupWindow(popupUrl);
+  });
+
+  ipcMain.on('extensions:openOptions', (event, optionsUrl) => {
+    if (!isTrustedExtensionsCaller(event) || !optionsUrl) return;
+    if (optionsUrl.startsWith('chrome-extension://')) {
+      closeExtensionsPopover();
+      createTab(optionsUrl);
+    }
+  });
+
+  ipcMain.on('extensions:openManagerTab', (event) => {
+    if (!isTrustedExtensionsCaller(event)) return;
+    closeExtensionsPopover();
+    createTab(getExtensionsHtmlUrl());
+  });
+
+  ipcMain.on('extensions:openStoreTab', (event) => {
+    if (!isTrustedExtensionsCaller(event)) return;
+    closeExtensionsPopover();
+    createTab('https://chromewebstore.google.com/');
   });
 }
 
@@ -1221,6 +1888,11 @@ function createWindow() {
     tabs.clear();
     activeTabId = null;
     sidePanelView = null;
+    extensionsPopoverView = null;
+    if (extensionPopupWindow && !extensionPopupWindow.isDestroyed()) {
+      try { extensionPopupWindow.close(); } catch (e) {}
+    }
+    extensionPopupWindow = null;
   });
 
   // Handle macOS native 3-finger swipe gesture
@@ -1353,10 +2025,27 @@ function setupAdblockInSession(ses) {
       const match = adblockEngine.check(url, sourceUrl, resType, method, true);
       if (match && match.should_block) {
         totalBlockedAds++;
-        if (isWindowAlive(mainWindow)) {
+
+        let matchedTabId = null;
+        let matchedTab = null;
+        if (typeof details.webContentsId === 'number') {
+          for (const [tid, t] of tabs.entries()) {
+            if (isTabAlive(t) && t.view.webContents.id === details.webContentsId) {
+              matchedTabId = tid;
+              matchedTab = t;
+              break;
+            }
+          }
+        }
+        if (matchedTab) {
+          matchedTab.blockedCount = (matchedTab.blockedCount || 0) + 1;
+        }
+
+        if (isWindowAlive(mainWindow) && matchedTabId === activeTabId) {
           try {
             mainWindow.webContents.send('shield:stats', {
-              totalBlocked: totalBlockedAds,
+              totalBlocked: matchedTab.blockedCount,
+              sessionTotalBlocked: totalBlockedAds,
               enabled: isShieldEnabled,
               url: url,
             });
@@ -1428,9 +2117,20 @@ async function setupAdBlocker() {
   }
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  if (process.platform === 'darwin' && app.dock) {
+    try {
+      const dockIconCandidates = [
+        path.join(__dirname, 'icon_1024.png'),
+        path.join(__dirname, '..', 'build_assets', 'icon_1024.png')
+      ];
+      const dockIcon = dockIconCandidates.find((p) => fs.existsSync(p));
+      if (dockIcon) app.dock.setIcon(dockIcon);
+    } catch (e) {}
+  }
   setupSessionPersistenceAndAuth();
-  setupAdBlocker();
+  await setupAdBlocker();
+  await getExtensionManager().loadSavedExtensionsOnStartup();
   setupIpcHandlers();
   createWindow();
 
